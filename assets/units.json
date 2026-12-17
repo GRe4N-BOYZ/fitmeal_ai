@@ -1,0 +1,217 @@
+{
+ "meta": {
+  "source": "日本食品標準成分表（八訂）増補2023年（文部科学省）から引用。単位のgは目安量",
+  "amount_levels": {
+   "少なめ": 0.7,
+   "ふつう": 1.0,
+   "多め": 1.3
+  },
+  "note": "foods.json とは別ファイル。成分表の更新と切り分けられる"
+ },
+ "presets": [
+  {
+   "food_id": "01088",
+   "food_name": "こめ ［水稲めし］ 精白米 うるち米",
+   "label": "ごはん",
+   "unit": "1杯",
+   "grams": 150,
+   "per_unit": {
+    "kcal": 234.0,
+    "protein_g": 3.8,
+    "fat_g": 0.5,
+    "carbs_g": 55.6
+   }
+  },
+  {
+   "food_id": "01026",
+   "food_name": "こむぎ ［パン類］ 角形食パン 食パン",
+   "label": "食パン",
+   "unit": "1枚",
+   "grams": 60,
+   "per_unit": {
+    "kcal": 148.8,
+    "protein_g": 5.3,
+    "fat_g": 2.5,
+    "carbs_g": 27.8
+   }
+  },
+  {
+   "food_id": "12004",
+   "food_name": "鶏卵 全卵 生",
+   "label": "卵",
+   "unit": "1個",
+   "grams": 50,
+   "per_unit": {
+    "kcal": 71.0,
+    "protein_g": 6.1,
+    "fat_g": 5.1,
+    "carbs_g": 0.2
+   }
+  },
+  {
+   "food_id": "13003",
+   "food_name": "＜牛乳及び乳製品＞ （液状乳類） 普通牛乳",
+   "label": "普通牛乳",
+   "unit": "1杯",
+   "grams": 200,
+   "per_unit": {
+    "kcal": 122.0,
+    "protein_g": 6.6,
+    "fat_g": 7.6,
+    "carbs_g": 9.6
+   }
+  },
+  {
+   "food_id": "07107",
+   "food_name": "バナナ 生",
+   "label": "バナナ",
+   "unit": "1本",
+   "grams": 100,
+   "per_unit": {
+    "kcal": 93.0,
+    "protein_g": 1.1,
+    "fat_g": 0.2,
+    "carbs_g": 22.5
+   }
+  },
+  {
+   "food_id": "11220",
+   "food_name": "＜鳥肉類＞ にわとり ［若どり・主品目］ むね 皮なし 生",
+   "label": "鶏むね肉（皮なし）",
+   "unit": "1枚",
+   "grams": 250,
+   "per_unit": {
+    "kcal": 262.5,
+    "protein_g": 58.2,
+    "fat_g": 4.8,
+    "carbs_g": 0.2
+   }
+  },
+  {
+   "food_id": "11224",
+   "food_name": "＜鳥肉類＞ にわとり ［若どり・主品目］ もも 皮なし 生",
+   "label": "鶏もも肉（皮なし）",
+   "unit": "1枚",
+   "grams": 200,
+   "per_unit": {
+    "kcal": 226.0,
+    "protein_g": 38.0,
+    "fat_g": 10.0,
+    "carbs_g": 0.0
+   }
+  },
+  {
+   "food_id": "07148",
+   "food_name": "りんご 皮なし 生",
+   "label": "りんご",
+   "unit": "1個",
+   "grams": 250,
+   "per_unit": {
+    "kcal": 132.5,
+    "protein_g": 0.2,
+    "fat_g": 0.5,
+    "carbs_g": 38.8
+   }
+  },
+  {
+   "food_id": "04046",
+   "food_name": "だいず ［納豆類］ 糸引き納豆",
+   "label": "糸引き納豆",
+   "unit": "1パック",
+   "grams": 40,
+   "per_unit": {
+    "kcal": 73.6,
+    "protein_g": 6.6,
+    "fat_g": 4.0,
+    "carbs_g": 4.8
+   }
+  },
+  {
+   "food_id": "04032",
+   "food_name": "だいず ［豆腐・油揚げ類］ 木綿豆腐",
+   "label": "木綿豆腐",
+   "unit": "1丁",
+   "grams": 300,
+   "per_unit": {
+    "kcal": 219.0,
+    "protein_g": 21.0,
+    "fat_g": 14.7,
+    "carbs_g": 4.5
+   }
+  }
+ ],
+ "group_defaults": {
+  "穀類": [
+   {
+    "unit": "1杯",
+    "grams": 150
+   },
+   {
+    "unit": "1人前",
+    "grams": 200
+   }
+  ],
+  "肉類": [
+   {
+    "unit": "1枚",
+    "grams": 250
+   },
+   {
+    "unit": "1切れ",
+    "grams": 80
+   }
+  ],
+  "魚介類": [
+   {
+    "unit": "1切れ",
+    "grams": 80
+   }
+  ],
+  "野菜類": [
+   {
+    "unit": "1個",
+    "grams": 100
+   },
+   {
+    "unit": "1皿",
+    "grams": 150
+   }
+  ],
+  "果実類": [
+   {
+    "unit": "1個",
+    "grams": 100
+   },
+   {
+    "unit": "1本",
+    "grams": 100
+   }
+  ],
+  "乳類": [
+   {
+    "unit": "1杯",
+    "grams": 200
+   },
+   {
+    "unit": "1個",
+    "grams": 100
+   }
+  ],
+  "卵類": [
+   {
+    "unit": "1個",
+    "grams": 50
+   }
+  ],
+  "豆類": [
+   {
+    "unit": "1パック",
+    "grams": 40
+   },
+   {
+    "unit": "1丁",
+    "grams": 300
+   }
+  ]
+ }
+}

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/meal.dart';
+import '../../services/meal_storage.dart';
 import 'add_meal_screen.dart';
 
 class MealScreen extends StatefulWidget {
@@ -11,7 +12,28 @@ class MealScreen extends StatefulWidget {
 }
 
 class _MealScreenState extends State<MealScreen> {
+  final MealStorage mealStorage = MealStorage();
   final List<Meal> meals = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMeals();
+  }
+
+  Future<void> _loadMeals() async {
+    final loaded = await mealStorage.loadMeals();
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      meals
+        ..clear()
+        ..addAll(loaded);
+    });
+  }
 
   NutritionSummary get nutritionSummary {
     var summary = const NutritionSummary();
@@ -201,5 +223,7 @@ class _MealScreenState extends State<MealScreen> {
     setState(() {
       meals.add(meal);
     });
+
+    await mealStorage.saveMeals(meals);
   }
 }
