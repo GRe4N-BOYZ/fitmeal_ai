@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../models/meal.dart';
 import '../../services/meal_storage.dart';
+import '../../services/pet_growth.dart';
+import '../../services/pet_storage.dart';
 import 'add_meal_screen.dart';
 
 class MealScreen extends StatefulWidget {
@@ -19,6 +21,7 @@ class MealScreen extends StatefulWidget {
 
 class _MealScreenState extends State<MealScreen> {
   final MealStorage mealStorage = MealStorage();
+  final PetStorage petStorage = PetStorage();
   final List<Meal> meals = [];
 
   // 画面に表示・集計する対象日（時刻は切り捨てて年月日のみで管理する）
@@ -302,5 +305,12 @@ class _MealScreenState extends State<MealScreen> {
     });
 
     await mealStorage.saveMeals(meals);
+
+    // 食事追加に合わせて育成状態を更新して保存する。
+    // 前回記録から日数が空いていた場合は衰退を反映してから今回の食事を加算する。
+    final currentPet = await petStorage.loadPetState();
+    final decayedPet = applyDecay(currentPet, meal.date);
+    final updatedPet = applyMeal(decayedPet, meal);
+    await petStorage.savePetState(updatedPet);
   }
 }
