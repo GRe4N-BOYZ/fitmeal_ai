@@ -390,7 +390,9 @@ void main() {
           home: HomeScreen(initialDate: DateTime(2026, 4, 15)),
         ),
       );
-      await tester.pumpAndSettle();
+      // PetCharacter の常時待機アニメーションがあるため pump で初期ロード完了を描画する
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
 
       expect(find.text('Lv.2'), findsOneWidget);
       expect(find.text('成長タイプ：筋肉型'), findsOneWidget);
@@ -420,7 +422,9 @@ void main() {
           home: HomeScreen(initialDate: DateTime(2026, 5, 15)),
         ),
       );
-      await tester.pumpAndSettle();
+      // PetCharacter の常時待機アニメーションがあるため pump で初期ロード完了を描画する
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
 
       // レベルと経験値は下がらない
       expect(find.text('Lv.3'), findsOneWidget);

@@ -81,7 +81,9 @@ void main() {
           home: HomeScreen(initialDate: DateTime(2026, 4, 15)),
         ),
       );
-      await tester.pumpAndSettle();
+      // PetCharacter の常時待機アニメーションがあるため pump で初期ロード完了を描画する
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
 
       final levelText = tester.widget<Text>(find.text('Lv.1'));
       expect(
