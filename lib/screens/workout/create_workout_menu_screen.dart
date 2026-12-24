@@ -249,6 +249,10 @@ class _CreateWorkoutMenuScreenState extends State<CreateWorkoutMenuScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final textTheme = theme.textTheme;
+    final colorScheme = theme.colorScheme;
+
     return Scaffold(
       appBar: AppBar(title: const Text("メニューを作成")),
 
@@ -259,10 +263,9 @@ class _CreateWorkoutMenuScreenState extends State<CreateWorkoutMenuScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
 
           children: [
-            const Text(
+            Text(
               "メニュー名",
-
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              style: textTheme.titleMedium,
             ),
 
             const SizedBox(height: 8),
@@ -272,31 +275,35 @@ class _CreateWorkoutMenuScreenState extends State<CreateWorkoutMenuScreen> {
 
               decoration: const InputDecoration(
                 hintText: "例：胸・肩",
-                border: OutlineInputBorder(),
               ),
             ),
 
             const SizedBox(height: 24),
 
-            const Text(
+            Text(
               "種目",
-
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              style: textTheme.titleMedium,
             ),
 
             const SizedBox(height: 4),
 
-            const Text(
+            Text(
               "長押しして並び替え・左にスワイプして削除",
-
-              style: TextStyle(color: Colors.grey, fontSize: 12),
+              style: textTheme.bodySmall,
             ),
 
             const SizedBox(height: 8),
 
             Expanded(
               child: exercises.isEmpty
-                  ? const Center(child: Text("まだ種目がありません"))
+                  ? Center(
+                      child: Text(
+                        "まだ種目がありません",
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    )
                   : ReorderableListView.builder(
                       itemCount: exercises.length,
 
@@ -317,7 +324,10 @@ class _CreateWorkoutMenuScreenState extends State<CreateWorkoutMenuScreen> {
 
                             padding: const EdgeInsets.symmetric(horizontal: 20),
 
-                            child: const Icon(Icons.delete),
+                            child: Icon(
+                              Icons.delete,
+                              color: colorScheme.error,
+                            ),
                           ),
 
                           onDismissed: (direction) {
@@ -326,7 +336,10 @@ class _CreateWorkoutMenuScreenState extends State<CreateWorkoutMenuScreen> {
 
                           child: Card(
                             child: ListTile(
-                              leading: const Icon(Icons.fitness_center),
+                              leading: Icon(
+                                Icons.fitness_center,
+                                color: colorScheme.primary,
+                              ),
 
                               title: Text(exercise.exerciseName),
 

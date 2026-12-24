@@ -5,14 +5,16 @@ class GraphScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
     return Scaffold(
       appBar: AppBar(
-        title: Text("グラフ"),
+        title: const Text("グラフ"),
       ),
       body: Center(
         child: Text(
           "グラフ画面",
-          style: TextStyle(fontSize: 24),
+          style: textTheme.headlineSmall,
         ),
       ),
     );

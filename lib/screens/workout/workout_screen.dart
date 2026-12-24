@@ -47,6 +47,10 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final textTheme = theme.textTheme;
+    final colorScheme = theme.colorScheme;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text("今日のトレーニング"),
@@ -83,13 +87,9 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
 
                     children: [
-                      const Text(
+                      Text(
                         "今日のメニュー",
-
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
+                        style: textTheme.titleLarge,
                       ),
 
                       const SizedBox(height: 8),
@@ -115,7 +115,14 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
 
             Expanded(
               child: workouts.isEmpty
-                  ? const Center(child: Text("まだトレーニングがありません"))
+                  ? Center(
+                      child: Text(
+                        "まだトレーニングがありません",
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    )
                   : ListView.builder(
                       itemCount: workouts.length,
 
@@ -147,6 +154,9 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
   }
 
   Widget _buildWorkoutCard(Workout workout, int index) {
+    final theme = Theme.of(context);
+    final textTheme = theme.textTheme;
+    final colorScheme = theme.colorScheme;
     final previousWorkout = _findPreviousWorkout(workout, index);
 
     return Card(
@@ -161,17 +171,16 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
           children: [
             Row(
               children: [
-                const Icon(Icons.fitness_center),
+                Icon(
+                  Icons.fitness_center,
+                  color: colorScheme.primary,
+                ),
 
                 const SizedBox(width: 8),
 
                 Text(
                   workout.exerciseName,
-
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: textTheme.titleLarge,
                 ),
               ],
             ),
@@ -179,10 +188,9 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
             const SizedBox(height: 16),
 
             if (previousWorkout != null) ...[
-              const Text(
+              Text(
                 "前回の記録",
-
-                style: TextStyle(fontWeight: FontWeight.bold),
+                style: textTheme.titleSmall,
               ),
 
               const SizedBox(height: 4),
@@ -198,7 +206,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
               const Divider(height: 24),
             ],
 
-            const Text("今回", style: TextStyle(fontWeight: FontWeight.bold)),
+            Text("今回", style: textTheme.titleSmall),
 
             const SizedBox(height: 4),
 
@@ -219,24 +227,29 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
   }
 
   Widget _buildProgressMessage(Workout previous, Workout current) {
+    final theme = Theme.of(context);
+    final progressStyle = theme.textTheme.titleSmall?.copyWith(
+      color: theme.colorScheme.primary,
+    );
+
     if (current.weight > previous.weight) {
-      return const Padding(
-        padding: EdgeInsets.only(top: 12),
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
 
         child: Text(
           "🔥 前回より重量UP！",
-          style: TextStyle(fontWeight: FontWeight.bold),
+          style: progressStyle,
         ),
       );
     }
 
     if (current.reps > previous.reps) {
-      return const Padding(
-        padding: EdgeInsets.only(top: 12),
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
 
         child: Text(
           "📈 前回より回数UP！",
-          style: TextStyle(fontWeight: FontWeight.bold),
+          style: progressStyle,
         ),
       );
     }

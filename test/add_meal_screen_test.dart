@@ -147,4 +147,151 @@ void main() {
     expect(savedMeal!.foodId, '12004');
     expect(savedMeal!.quantity, 120);
   });
+
+  testWidgets('スロットから渡された区分が初期選択され、画面上部で区分を切り替えられる', (
+    WidgetTester tester,
+  ) async {
+    Meal? savedMeal;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: ElevatedButton(
+              onPressed: () async {
+                savedMeal = await Navigator.push<Meal>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => AddMealScreen(
+                      foodDatabase: foodDb,
+                      unitPresetDatabase: unitDb,
+                      initialMealType: MealType.dinner,
+                      recentMeals: const [],
+                    ),
+                  ),
+                );
+              },
+              child: const Text('開く'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('開く'));
+    await tester.pumpAndSettle();
+
+    // 初期表示はスロットから渡された「夕食」
+    expect(find.text('🌙 夕食を追加'), findsOneWidget);
+
+    // 画面上部のチップで「間食」へ切り替え
+    await tester.tap(find.widgetWithText(ChoiceChip, '🍪 間食'));
+    await tester.pumpAndSettle();
+    expect(find.text('🍪 間食を追加'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(ActionChip, '卵'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('保存'));
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+
+    expect(savedMeal, isNotNull);
+    expect(savedMeal!.mealType, MealType.snack);
+    expect(savedMeal!.type, '間食');
+  });
+
+  testWidgets('区分未指定のときは現在時刻から自動判定される', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AddMealScreen(
+          foodDatabase: foodDb,
+          unitPresetDatabase: unitDb,
+          initialDateTime: DateTime(2026, 4, 15, 12, 30),
+          recentMeals: const [],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('🍱 昼食を追加'), findsOneWidget);
+  });
+
+  testWidgets('最近の記録から重複除去した最大8件が表示され、タップで食品選択状態になる', (
+    WidgetTester tester,
+  ) async {
+    final base = DateTime(2026, 4, 15, 8, 0);
+    final history = [
+      Meal(
+        mealType: MealType.breakfast,
+        foodName: 'ごはん',
+        quantity: 300,
+        foodId: '01088',
+        date: base,
+        caloriesPer100g: 156,
+        proteinPer100g: 2.5,
+        fatPer100g: 0.3,
+        carbsPer100g: 37.1,
+      ),
+      Meal(
+        mealType: MealType.lunch,
+        foodName: '鶏むね肉',
+        quantity: 220,
+        foodId: '11220',
+        date: base.add(const Duration(hours: 4)),
+        caloriesPer100g: 105,
+        proteinPer100g: 23.3,
+        fatPer100g: 1.9,
+        carbsPer100g: 0.1,
+      ),
+      // 同一食品名（ごはん）の最新記録
+      Meal(
+        mealType: MealType.dinner,
+        foodName: 'ごはん',
+        quantity: 280,
+        foodId: '01088',
+        date: base.add(const Duration(hours: 10)),
+        caloriesPer100g: 156,
+        proteinPer100g: 2.5,
+        fatPer100g: 0.3,
+        carbsPer100g: 37.1,
+      ),
+    ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AddMealScreen(
+          foodDatabase: foodDb,
+          unitPresetDatabase: unitDb,
+          initialMealType: MealType.lunch,
+          recentMeals: history,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final recentSection = find.byKey(const Key('recent_meals_section'));
+    expect(recentSection, findsOneWidget);
+    expect(find.text('最近の記録'), findsOneWidget);
+
+    // 重複除去されて「ごはん」と「鶏むね肉」の2件のみ表示される
+    final recentChips = find.descendant(
+      of: recentSection,
+      matching: find.byType(ActionChip),
+    );
+    expect(recentChips, findsNWidgets(2));
+
+    // 「ごはん」をタップすると選択状態になり、過去の280gではなく初期単位（1杯 150g）で量を改めて選べる
+    await tester.tap(
+      find.descendant(
+        of: recentSection,
+        matching: find.widgetWithText(ActionChip, 'ごはん'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(ChoiceChip, '1杯 (150g)'), findsOneWidget);
+    expect(find.text('150'), findsOneWidget);
+    expect(find.text('280'), findsNothing);
+  });
 }
