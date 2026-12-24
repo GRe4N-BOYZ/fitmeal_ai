@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/food_database.dart';
+import '../services/health_service.dart';
 import '../services/unit_preset_database.dart';
 import 'graph/graph_screen.dart';
 import 'home/home_screen.dart';
@@ -9,16 +10,18 @@ import 'settings/settings_screen.dart';
 import 'workout/workout_screen.dart';
 
 class MainScreen extends StatefulWidget {
-  // テストから基準日時やDBを差し込めるようにする任意パラメータ
+  // テストから基準日時・DB・ヘルスサービスを差し込めるようにする任意パラメータ
   final DateTime? initialDate;
   final FoodDatabase? foodDatabase;
   final UnitPresetDatabase? unitPresetDatabase;
+  final HealthService? healthService;
 
   const MainScreen({
     super.key,
     this.initialDate,
     this.foodDatabase,
     this.unitPresetDatabase,
+    this.healthService,
   });
 
   @override
@@ -37,6 +40,7 @@ class _MainScreenState extends State<MainScreen> {
       case 0:
         return HomeScreen(
           initialDate: widget.initialDate,
+          healthService: widget.healthService,
           previousLevel: _lastKnownPetLevel,
           onPetLevelLoaded: (level) {
             _lastKnownPetLevel = level;
