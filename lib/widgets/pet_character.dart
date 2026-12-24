@@ -275,14 +275,40 @@ class _PetCharacterState extends State<PetCharacter>
     _jumpController.forward(from: 0);
   }
 
-  Color _avatarBackgroundColor(ColorScheme colorScheme) {
+  /// コンディションに応じたキャラ背景円のグラデーションを返す。
+  Gradient _avatarBackgroundGradient(ColorScheme colorScheme) {
     switch (widget.mood) {
       case PetMood.energetic:
-        return colorScheme.primaryContainer;
+        return RadialGradient(
+          center: const Alignment(-0.25, -0.3),
+          radius: 0.95,
+          colors: [
+            AppColors.cardSurface,
+            colorScheme.primaryContainer,
+            AppColors.seed.withValues(alpha: 0.32),
+          ],
+          stops: const [0.0, 0.58, 1.0],
+        );
       case PetMood.hungry:
-        return AppColors.fat.withValues(alpha: 0.18);
+        return RadialGradient(
+          center: const Alignment(-0.25, -0.3),
+          radius: 0.95,
+          colors: [
+            AppColors.cardSurface,
+            AppColors.fat.withValues(alpha: 0.16),
+            AppColors.fat.withValues(alpha: 0.34),
+          ],
+          stops: const [0.0, 0.6, 1.0],
+        );
       case PetMood.gloomy:
-        return colorScheme.surfaceContainerHighest;
+        return LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            colorScheme.surfaceContainerLow,
+            colorScheme.surfaceContainerHighest,
+          ],
+        );
     }
   }
 
@@ -378,6 +404,27 @@ class _PetCharacterState extends State<PetCharacter>
                         ),
                       ),
 
+                      // レベルアップ演出中の紙吹雪パーティクル（外部パッケージ不使用）
+                      if (_isLevelUpJump && _jumpController.isAnimating)
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: CustomPaint(
+                              key: const Key('pet_level_up_particles'),
+                              painter: _LevelUpParticlesPainter(
+                                progress: jumpProgress,
+                                colors: [
+                                  colorScheme.primary,
+                                  AppColors.calories,
+                                  AppColors.protein,
+                                  AppColors.fat,
+                                  AppColors.carbs,
+                                  AppColors.expBar,
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+
                       // レベルアップ演出中のバッジ表示
                       if (_isLevelUpJump && _jumpController.isAnimating)
                         Positioned(
@@ -389,8 +436,22 @@ class _PetCharacterState extends State<PetCharacter>
                               vertical: 3,
                             ),
                             decoration: BoxDecoration(
-                              color: colorScheme.primary,
+                              gradient: LinearGradient(
+                                colors: [
+                                  colorScheme.primary,
+                                  AppColors.calories,
+                                ],
+                              ),
                               borderRadius: BorderRadius.circular(999),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: AppColors.calories.withValues(
+                                    alpha: 0.28,
+                                  ),
+                                  blurRadius: 6,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
                             ),
                             child: Text(
                               'LEVEL UP! ✨',
@@ -453,15 +514,27 @@ class _PetCharacterState extends State<PetCharacter>
         Opacity(
           opacity: isGloomy ? 0.85 : 1.0,
           child: Container(
+            key: const Key('pet_avatar_circle'),
             width: 96,
             height: 96,
             decoration: BoxDecoration(
-              color: _avatarBackgroundColor(colorScheme),
+              gradient: _avatarBackgroundGradient(colorScheme),
               shape: BoxShape.circle,
               border: Border.all(
-                color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+                color: widget.mood == PetMood.energetic
+                    ? colorScheme.primary.withValues(alpha: 0.35)
+                    : colorScheme.outlineVariant.withValues(alpha: 0.6),
                 width: 1.5,
               ),
+              boxShadow: widget.mood == PetMood.energetic
+                  ? [
+                      BoxShadow(
+                        color: AppColors.seed.withValues(alpha: 0.18),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ]
+                  : null,
             ),
             alignment: Alignment.center,
             child: _PetVisual(
@@ -520,5 +593,70 @@ class _PetVisual extends StatelessWidget {
       key: const Key('pet_character_emoji'),
       style: const TextStyle(fontSize: 48, height: 1.1),
     );
+  }
+}
+
+/// レベルアップ時にキャラの周囲へ紙吹雪風のパーティクルを放射状に広げるペインター。
+///
+/// 乱数ではなくインデックスから決定的に角度・飛距離を計算することで、
+/// テスト実行時でも再現性があり、外部パッケージなしで軽量に動作する。
+class _LevelUpParticlesPainter extends CustomPainter {
+  final double progress;
+  final List<Color> colors;
+
+  const _LevelUpParticlesPainter({
+    required this.progress,
+    required this.colors,
+  });
+
+  static const int _particleCount = 16;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress <= 0 || progress >= 1 || colors.isEmpty) {
+      return;
+    }
+
+    final origin = Offset(size.width / 2, size.height * 0.52);
+    // 終盤にかけて滑らかにフェードアウトさせる
+    final opacity = (1.0 - Curves.easeIn.transform(progress)).clamp(0.0, 1.0);
+    final burst = Curves.easeOutCubic.transform(progress);
+
+    for (var i = 0; i < _particleCount; i++) {
+      final angle = (2 * math.pi * i) / _particleCount - math.pi / 2;
+      final radius = (34.0 + (i % 3) * 14.0) * burst + 18.0;
+      // 少しだけ下向きに重力がかかる動きを加えて紙吹雪らしさを出す
+      final gravityY = progress * progress * 16.0;
+      final dx = origin.dx + math.cos(angle) * radius;
+      final dy = origin.dy + math.sin(angle) * radius + gravityY;
+
+      final paint = Paint()
+        ..color = colors[i % colors.length].withValues(alpha: opacity)
+        ..style = PaintingStyle.fill;
+
+      canvas.save();
+      canvas.translate(dx, dy);
+      canvas.rotate(angle + progress * (i.isEven ? 2.6 : -2.6));
+
+      if (i % 2 == 0) {
+        // 長方形の紙吹雪チップ
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            const Rect.fromLTWH(-4.0, -2.0, 8.0, 4.0),
+            const Radius.circular(1.5),
+          ),
+          paint,
+        );
+      } else {
+        // 丸いキラキラ粒
+        canvas.drawCircle(Offset.zero, 3.0, paint);
+      }
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _LevelUpParticlesPainter oldDelegate) {
+    return oldDelegate.progress != progress || oldDelegate.colors != colors;
   }
 }

@@ -248,7 +248,34 @@ void main() {
       final levelUpPeakY = _currentMotionOffsetY(tester);
 
       expect(find.byKey(const Key('pet_level_up_badge')), findsOneWidget);
+      expect(find.byKey(const Key('pet_level_up_particles')), findsOneWidget);
       expect(levelUpPeakY, lessThan(tapPeakY));
+    });
+
+    testWidgets('キャラ背景の円にグラデーションが適用されている', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const Scaffold(
+            body: Center(
+              child: PetCharacter(
+                growthType: GrowthType.balance,
+                level: 2,
+                mood: PetMood.energetic,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final avatar = tester.widget<Container>(
+        find.byKey(const Key('pet_avatar_circle')),
+      );
+      final decoration = avatar.decoration as BoxDecoration;
+      expect(decoration.shape, BoxShape.circle);
+      expect(decoration.gradient, isNotNull);
     });
   });
 }
