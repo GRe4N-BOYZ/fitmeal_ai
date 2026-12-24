@@ -5,14 +5,16 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
     return Scaffold(
       appBar: AppBar(
-        title: Text("設定"),
+        title: const Text("設定"),
       ),
       body: Center(
         child: Text(
           "設定画面",
-          style: TextStyle(fontSize: 24),
+          style: textTheme.headlineSmall,
         ),
       ),
     );

@@ -38,6 +38,8 @@ class _AddWorkoutScreenState extends State<AddWorkoutScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text("筋トレを追加"),
@@ -50,12 +52,9 @@ class _AddWorkoutScreenState extends State<AddWorkoutScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
 
           children: [
-            const Text(
+            Text(
               "種目名",
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-              ),
+              style: textTheme.titleMedium,
             ),
 
             const SizedBox(height: 8),
@@ -65,18 +64,14 @@ class _AddWorkoutScreenState extends State<AddWorkoutScreen> {
 
               decoration: const InputDecoration(
                 hintText: "例：ベンチプレス",
-                border: OutlineInputBorder(),
               ),
             ),
 
             const SizedBox(height: 20),
 
-            const Text(
+            Text(
               "重量",
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-              ),
+              style: textTheme.titleMedium,
             ),
 
             const SizedBox(height: 8),
@@ -89,18 +84,14 @@ class _AddWorkoutScreenState extends State<AddWorkoutScreen> {
               decoration: const InputDecoration(
                 hintText: "例：60",
                 suffixText: "kg",
-                border: OutlineInputBorder(),
               ),
             ),
 
             const SizedBox(height: 20),
 
-            const Text(
+            Text(
               "回数",
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-              ),
+              style: textTheme.titleMedium,
             ),
 
             const SizedBox(height: 8),
@@ -113,18 +104,14 @@ class _AddWorkoutScreenState extends State<AddWorkoutScreen> {
               decoration: const InputDecoration(
                 hintText: "例：8",
                 suffixText: "回",
-                border: OutlineInputBorder(),
               ),
             ),
 
             const SizedBox(height: 20),
 
-            const Text(
+            Text(
               "セット数",
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-              ),
+              style: textTheme.titleMedium,
             ),
 
             const SizedBox(height: 8),
@@ -137,18 +124,14 @@ class _AddWorkoutScreenState extends State<AddWorkoutScreen> {
               decoration: const InputDecoration(
                 hintText: "例：3",
                 suffixText: "セット",
-                border: OutlineInputBorder(),
               ),
             ),
 
             const SizedBox(height: 20),
 
-            const Text(
+            Text(
               "余裕（RIR）",
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-              ),
+              style: textTheme.titleMedium,
             ),
 
             const SizedBox(height: 8),
@@ -161,7 +144,6 @@ class _AddWorkoutScreenState extends State<AddWorkoutScreen> {
               decoration: const InputDecoration(
                 hintText: "例：2",
                 suffixText: "回余裕",
-                border: OutlineInputBorder(),
               ),
             ),
 

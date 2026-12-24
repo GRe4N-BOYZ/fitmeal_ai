@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/theme.dart';
 import '../../models/meal.dart';
 import '../../models/pet.dart';
 import '../../services/pet_growth.dart';
@@ -50,13 +51,16 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final textTheme = theme.textTheme;
+    final colorScheme = theme.colorScheme;
+
     final requiredExp = expToNextLevel(petState.level);
     final expProgress = (petState.exp / requiredExp).clamp(0.0, 1.0);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text("FitMeal AI"),
-        centerTitle: true,
       ),
       body: SingleChildScrollView(
         child: Padding(
@@ -64,22 +68,22 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             children: [
               // キャラクター（プレースホルダ）
-              const CircleAvatar(
+              CircleAvatar(
                 radius: 45,
+                backgroundColor: colorScheme.primaryContainer,
                 child: Text(
                   "🐣",
-                  style: TextStyle(fontSize: 40),
+                  style: textTheme.displaySmall,
                 ),
               ),
 
               const SizedBox(height: 12),
 
-              // レベル
+              // レベル（テーマの数値強調スタイルを適用）
               Text(
                 "Lv.${petState.level}",
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
+                style: textTheme.headlineMedium?.copyWith(
+                  color: colorScheme.primary,
                 ),
               ),
 
@@ -88,33 +92,42 @@ class _HomeScreenState extends State<HomeScreen> {
               // 成長タイプ
               Text(
                 "成長タイプ：${petState.growthType.label}",
-                style: const TextStyle(fontSize: 14),
+                style: textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
               ),
 
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
 
-              // 経験値の進捗バー
+              // 経験値の進捗バー（固定の経験値バーカラーを使用）
               SizedBox(
                 width: 220,
                 child: Column(
                   children: [
                     LinearProgressIndicator(
                       value: expProgress,
-                      minHeight: 8,
-                      borderRadius: BorderRadius.circular(4),
+                      minHeight: 10,
+                      borderRadius: BorderRadius.circular(8),
+                      color: AppColors.expBar,
+                      backgroundColor: AppColors.expBar.withValues(alpha: 0.18),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 6),
                     Text(
                       "EXP ${petState.exp} / $requiredExp",
-                      style: const TextStyle(fontSize: 12),
+                      style: textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ],
                 ),
               ),
 
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               // メッセージ
-              const Text("今日も健康を育てよ！"),
+              Text(
+                "今日も健康を育てよ！",
+                style: textTheme.bodyMedium,
+              ),
 
               const SizedBox(height: 24),
               // 今日の食事

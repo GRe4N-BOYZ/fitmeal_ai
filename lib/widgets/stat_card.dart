@@ -12,6 +12,10 @@ class StatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final textTheme = theme.textTheme;
+    final colorScheme = theme.colorScheme;
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -20,16 +24,13 @@ class StatCard extends StatelessWidget {
             Expanded(
               child: Text(
                 title,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                ),
+                style: textTheme.titleMedium,
               ),
             ),
             Text(
               value,
-              style: const TextStyle(
-                fontSize: 16,
+              style: textTheme.headlineSmall?.copyWith(
+                color: colorScheme.primary,
               ),
             ),
           ],

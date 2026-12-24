@@ -22,6 +22,10 @@ class _WorkoutMenuScreenState extends State<WorkoutMenuScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final textTheme = theme.textTheme;
+    final colorScheme = theme.colorScheme;
+
     return Scaffold(
       appBar: AppBar(title: const Text("トレーニングメニュー")),
 
@@ -32,7 +36,14 @@ class _WorkoutMenuScreenState extends State<WorkoutMenuScreen> {
           children: [
             Expanded(
               child: menus.isEmpty
-                  ? const Center(child: Text("まだメニューがありません"))
+                  ? Center(
+                      child: Text(
+                        "まだメニューがありません",
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    )
                   : ListView.builder(
                       itemCount: menus.length,
 
@@ -64,6 +75,8 @@ class _WorkoutMenuScreenState extends State<WorkoutMenuScreen> {
   }
 
   Widget _buildMenuCard(WorkoutMenu menu) {
+    final textTheme = Theme.of(context).textTheme;
+
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
 
@@ -76,8 +89,7 @@ class _WorkoutMenuScreenState extends State<WorkoutMenuScreen> {
           children: [
             Text(
               menu.name,
-
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              style: textTheme.titleLarge,
             ),
 
             const SizedBox(height: 12),
