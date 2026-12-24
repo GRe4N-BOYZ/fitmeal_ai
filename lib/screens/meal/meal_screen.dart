@@ -5,7 +5,13 @@ import '../../services/meal_storage.dart';
 import 'add_meal_screen.dart';
 
 class MealScreen extends StatefulWidget {
-  const MealScreen({super.key});
+  // テストから基準日を固定できるようにする任意パラメータ（通常時は現在日を使用）
+  final DateTime? initialDate;
+
+  const MealScreen({
+    super.key,
+    this.initialDate,
+  });
 
   @override
   State<MealScreen> createState() => _MealScreenState();
@@ -15,9 +21,19 @@ class _MealScreenState extends State<MealScreen> {
   final MealStorage mealStorage = MealStorage();
   final List<Meal> meals = [];
 
+  // 画面に表示・集計する対象日（時刻は切り捨てて年月日のみで管理する）
+  late DateTime selectedDate;
+
+  DateTime get _today => dateOnly(widget.initialDate ?? DateTime.now());
+
+  bool get _isToday => isSameDate(selectedDate, _today);
+
+  List<Meal> get selectedDateMeals => filterMealsByDate(meals, selectedDate);
+
   @override
   void initState() {
     super.initState();
+    selectedDate = _today;
     _loadMeals();
   }
 
@@ -35,10 +51,26 @@ class _MealScreenState extends State<MealScreen> {
     });
   }
 
+  void _moveDate(int days) {
+    setState(() {
+      // Duration(days:) ではなく年月日を直接加減して、月跨ぎや時刻ズレを防ぐ
+      selectedDate = DateTime(
+        selectedDate.year,
+        selectedDate.month,
+        selectedDate.day + days,
+      );
+    });
+  }
+
+  String _formatDate(DateTime date) {
+    final formatted = "${date.year}年${date.month}月${date.day}日";
+    return _isToday ? "$formatted（今日）" : formatted;
+  }
+
   NutritionSummary get nutritionSummary {
     var summary = const NutritionSummary();
 
-    for (final meal in meals) {
+    for (final meal in selectedDateMeals) {
       summary = summary.add(meal);
     }
 
@@ -47,9 +79,13 @@ class _MealScreenState extends State<MealScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final appBarTitle = _isToday
+        ? "今日の食事"
+        : "${selectedDate.month}月${selectedDate.day}日の食事";
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text("今日の食事"),
+        title: Text(appBarTitle),
       ),
 
       body: SingleChildScrollView(
@@ -57,10 +93,14 @@ class _MealScreenState extends State<MealScreen> {
 
         child: Column(
           children: [
-             _buildNutritionCard(),
+            _buildDateSelector(),
 
             const SizedBox(height: 16),
-            
+
+            _buildNutritionCard(),
+
+            const SizedBox(height: 16),
+
             _buildMealSection(
               "🍳 朝食",
               "朝食",
@@ -106,8 +146,43 @@ class _MealScreenState extends State<MealScreen> {
     );
   }
 
-    Widget _buildNutritionCard() {
+  Widget _buildDateSelector() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Row(
+          children: [
+            IconButton(
+              onPressed: () => _moveDate(-1),
+              icon: const Icon(Icons.chevron_left),
+              tooltip: "前日",
+            ),
+            Expanded(
+              child: Text(
+                _formatDate(selectedDate),
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            IconButton(
+              onPressed: () => _moveDate(1),
+              icon: const Icon(Icons.chevron_right),
+              tooltip: "翌日",
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNutritionCard() {
     final summary = nutritionSummary;
+    final cardTitle = _isToday
+        ? "今日の栄養"
+        : "${selectedDate.month}月${selectedDate.day}日の栄養";
 
     return Card(
       child: Padding(
@@ -117,10 +192,10 @@ class _MealScreenState extends State<MealScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
 
           children: [
-            const Text(
-              "今日の栄養",
+            Text(
+              cardTitle,
 
-              style: TextStyle(
+              style: const TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
               ),
@@ -155,7 +230,7 @@ class _MealScreenState extends State<MealScreen> {
     String title,
     String mealType,
   ) {
-    final typeMeals = meals
+    final typeMeals = selectedDateMeals
         .where((meal) => meal.type == mealType)
         .toList();
 
@@ -222,6 +297,8 @@ class _MealScreenState extends State<MealScreen> {
 
     setState(() {
       meals.add(meal);
+      // 過去日や翌日を表示中に追加した場合でも、登録した記録がすぐ見えるよう対象日を合わせる
+      selectedDate = dateOnly(meal.date);
     });
 
     await mealStorage.saveMeals(meals);

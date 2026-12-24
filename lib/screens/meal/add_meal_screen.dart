@@ -451,6 +451,7 @@ class _AddMealScreenState extends State<AddMealScreen> {
                     foodName: food,
                     quantity: quantity,
                     foodId: selected?.id,
+                    date: DateTime.now(),
                     caloriesPer100g: selected?.kcal ?? 0,
                     proteinPer100g: selected?.protein ?? 0,
                     fatPer100g: selected?.fat ?? 0,
