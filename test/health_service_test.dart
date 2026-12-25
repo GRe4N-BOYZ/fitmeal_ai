@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:health/health.dart';
 
@@ -14,6 +16,7 @@ class FakeHealthDataSource implements HealthDataSource {
   int? totalSteps;
   List<HealthSample> samples;
   bool throwOnRead;
+  bool hangOnRead;
   int requestAuthorizationCallCount = 0;
 
   FakeHealthDataSource({
@@ -24,10 +27,14 @@ class FakeHealthDataSource implements HealthDataSource {
     this.totalSteps,
     this.samples = const [],
     this.throwOnRead = false,
+    this.hangOnRead = false,
   });
 
   @override
   Future<bool> isAvailable() async {
+    if (hangOnRead) {
+      return Completer<bool>().future;
+    }
     if (throwOnRead) {
       throw Exception('platform error');
     }
@@ -36,6 +43,9 @@ class FakeHealthDataSource implements HealthDataSource {
 
   @override
   Future<bool?> hasPermissions(List<HealthDataType> types) async {
+    if (hangOnRead) {
+      return Completer<bool?>().future;
+    }
     if (throwOnRead) {
       throw Exception('permission check error');
     }
@@ -265,6 +275,33 @@ void main() {
       final result = await service.requestPermissions();
       expect(result, isTrue);
       expect(dataSource.requestAuthorizationCallCount, 1);
+    });
+
+    test('プラットフォーム非対応環境ではデフォルト実装が即座に false / null を返す', () async {
+      final service = HealthService();
+
+      expect(await service.isAvailable(), isFalse);
+      expect(await service.getLatestWeight(now: now), isNull);
+
+      final snapshot = await service.fetchTodaySnapshot(now: now);
+      expect(snapshot.isAvailable, isFalse);
+      expect(snapshot.hasPermission, isFalse);
+      expect(snapshot.latestWeight, isNull);
+    });
+
+    test('プラグインが応答せず Future が返らない場合もタイムアウトして null / false を返す', () async {
+      final service = HealthService(
+        dataSource: FakeHealthDataSource(hangOnRead: true),
+        readTimeout: const Duration(milliseconds: 50),
+      );
+
+      expect(await service.isAvailable(), isFalse);
+      expect(await service.getLatestWeight(now: now), isNull);
+
+      final snapshot = await service.fetchTodaySnapshot(now: now);
+      expect(snapshot.isAvailable, isFalse);
+      expect(snapshot.hasPermission, isFalse);
+      expect(snapshot.latestWeight, isNull);
     });
   });
 }
