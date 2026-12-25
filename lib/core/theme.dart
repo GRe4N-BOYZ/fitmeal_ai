@@ -191,15 +191,28 @@ class AppTheme {
         ),
       ),
 
-      // ActionChip / ChoiceChip も丸みのあるトーンに揃える
+      // ActionChip / ChoiceChip も丸みのあるトーンに揃える。
+      // textTheme.labelMedium は color 未指定のため、未選択時（白背景）は濃い文字色、
+      // 選択時（primaryContainer 背景）は対になる文字色を明示し、白地に白文字になる不具合を防ぐ。
       chipTheme: ChipThemeData(
         backgroundColor: AppColors.cardSurface,
         selectedColor: colorScheme.primaryContainer,
+        secondarySelectedColor: colorScheme.primaryContainer,
+        checkmarkColor: colorScheme.onPrimaryContainer,
+        iconTheme: IconThemeData(
+          color: colorScheme.onSurfaceVariant,
+          size: 18,
+        ),
         side: BorderSide(color: colorScheme.outlineVariant),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
         ),
-        labelStyle: textTheme.labelMedium,
+        labelStyle: textTheme.labelMedium?.copyWith(
+          color: colorScheme.onSurface,
+        ),
+        secondaryLabelStyle: textTheme.labelMedium?.copyWith(
+          color: colorScheme.onPrimaryContainer,
+        ),
       ),
 
       dividerTheme: DividerThemeData(

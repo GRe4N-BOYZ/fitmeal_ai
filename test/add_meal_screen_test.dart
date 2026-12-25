@@ -1,11 +1,17 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:fitmeal_ai/models/custom_food.dart';
 import 'package:fitmeal_ai/models/meal.dart';
 import 'package:fitmeal_ai/screens/meal/add_meal_screen.dart';
 import 'package:fitmeal_ai/services/food_database.dart';
+import 'package:fitmeal_ai/services/open_food_facts_service.dart';
 import 'package:fitmeal_ai/services/unit_preset_database.dart';
 
 void main() {
@@ -293,5 +299,212 @@ void main() {
     expect(find.widgetWithText(ChoiceChip, '1杯 (150g)'), findsOneWidget);
     expect(find.text('150'), findsOneWidget);
     expect(find.text('280'), findsNothing);
+  });
+
+  testWidgets('検索結果にカスタム食品と成分表が区別して混在表示され、1食分の単位プリセットで保存できる', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    Meal? savedMeal;
+    const customChicken = CustomFood(
+      id: 'custom_chicken',
+      name: '自家製 鶏むね肉ハム',
+      caloriesPer100g: 112,
+      proteinPer100g: 24.0,
+      fatPer100g: 1.5,
+      carbsPer100g: 0.4,
+      servingGrams: 80,
+      servingLabel: '1パック',
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: ElevatedButton(
+              onPressed: () async {
+                savedMeal = await Navigator.push<Meal>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => AddMealScreen(
+                      foodDatabase: foodDb,
+                      unitPresetDatabase: unitDb,
+                      recentMeals: const [],
+                      customFoods: const [customChicken],
+                    ),
+                  ),
+                );
+              },
+              child: const Text('開く'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('開く'));
+    await tester.pumpAndSettle();
+
+    // 「鶏むね肉」で検索するとカスタム食品と成分表の両方が候補に出る
+    await tester.enterText(find.byType(TextField).first, '鶏むね肉');
+    await tester.pumpAndSettle();
+
+    final candidatesCard = find.byKey(const Key('food_search_candidates'));
+    expect(candidatesCard, findsOneWidget);
+    expect(
+      find.descendant(of: candidatesCard, matching: find.text('カスタム')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: candidatesCard, matching: find.text('成分表')),
+      findsWidgets,
+    );
+
+    // カスタム食品を選ぶと 1パック (80g) の単位プリセットが適用される
+    await tester.tap(
+      find.descendant(of: candidatesCard, matching: find.text('自家製 鶏むね肉ハム')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(ChoiceChip, '1パック (80g)'), findsOneWidget);
+    expect(find.text('80'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('保存'));
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+
+    expect(savedMeal, isNotNull);
+    expect(savedMeal!.foodId, 'custom_chicken');
+    expect(savedMeal!.quantity, 80);
+    expect(savedMeal!.caloriesPer100g, 112);
+    expect(savedMeal!.protein, closeTo(24.0 * 80 / 100, 0.01));
+  });
+
+  testWidgets('よく使う食品に定番商品プリセット（ホエイプロテイン等）が表示され選択・保存できる', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    Meal? savedMeal;
+    await buildHost(tester, (meal) => savedMeal = meal)();
+
+    expect(find.widgetWithText(ActionChip, 'ホエイプロテイン'), findsOneWidget);
+    expect(find.widgetWithText(ActionChip, 'サラダチキン'), findsOneWidget);
+    expect(find.widgetWithText(ActionChip, 'ギリシャヨーグルト（無糖）'), findsOneWidget);
+
+    await tester.ensureVisible(find.widgetWithText(ActionChip, 'ホエイプロテイン'));
+    await tester.tap(find.widgetWithText(ActionChip, 'ホエイプロテイン'));
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(ChoiceChip, '1杯 (30g)'), findsOneWidget);
+    expect(find.text('30'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('保存'));
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+
+    expect(savedMeal, isNotNull);
+    expect(savedMeal!.foodName, 'ホエイプロテイン');
+    expect(savedMeal!.quantity, 30);
+    expect(savedMeal!.calories, closeTo(120, 0.1));
+  });
+
+  testWidgets('バーコード読取で登録済みカスタム食品に一致したら即選択される', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    const registered = CustomFood(
+      id: 'custom_barcode_1',
+      name: 'ザバス ホエイ100 ココア',
+      caloriesPer100g: 396,
+      proteinPer100g: 70.0,
+      fatPer100g: 5.4,
+      carbsPer100g: 16.8,
+      barcode: '4902777302102',
+      servingGrams: 28,
+      servingLabel: '1食分',
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AddMealScreen(
+          foodDatabase: foodDb,
+          unitPresetDatabase: unitDb,
+          recentMeals: const [],
+          customFoods: const [registered],
+          onScanBarcode: (_) async => '4902777302102',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('scan_barcode_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('ザバス ホエイ100 ココア'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, '1食分 (28g)'), findsOneWidget);
+    expect(find.text('28'), findsOneWidget);
+  });
+
+  testWidgets('バーコード読取で未登録時は Open Food Facts 照合後に登録画面へ遷移し、登録後そのまま選択される', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final mockClient = MockClient((_) async {
+      return http.Response(
+        jsonEncode({
+          'code': '4902720123456',
+          'status': 1,
+          'product': {
+            'product_name_ja': 'オイコス プレーン無糖',
+            'serving_quantity': 113,
+            'nutriments': {
+              'energy-kcal_100g': 64,
+              'proteins_100g': 10.6,
+              'fat_100g': 0,
+              'carbohydrates_100g': 4.6,
+            },
+          },
+        }),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AddMealScreen(
+          foodDatabase: foodDb,
+          unitPresetDatabase: unitDb,
+          recentMeals: const [],
+          customFoods: const [],
+          openFoodFactsService: OpenFoodFactsService(client: mockClient),
+          onScanBarcode: (_) async => '4902720123456',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('scan_barcode_button')));
+    await tester.pumpAndSettle();
+
+    // 自動入力されたカスタム食品登録画面が開く
+    expect(find.text('カスタム食品を登録'), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('custom_food_name_field')))
+          .controller!
+          .text,
+      'オイコス プレーン無糖',
+    );
+
+    // そのまま登録すると AddMealScreen に戻って選択状態になる
+    await tester.ensureVisible(
+      find.byKey(const Key('save_custom_food_button')),
+    );
+    await tester.tap(find.byKey(const Key('save_custom_food_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('オイコス プレーン無糖'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, '1食分 (113g)'), findsOneWidget);
+    expect(find.text('113'), findsOneWidget);
   });
 }
