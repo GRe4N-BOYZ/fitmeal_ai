@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:fitmeal_ai/models/meal.dart';
 import 'package:fitmeal_ai/models/pet.dart';
+import 'package:fitmeal_ai/models/workout.dart';
 import 'package:fitmeal_ai/screens/home/home_screen.dart';
 import 'package:fitmeal_ai/services/pet_growth.dart';
 import 'package:fitmeal_ai/services/pet_storage.dart';
@@ -431,6 +432,147 @@ void main() {
       expect(find.text('EXP 40 / 140'), findsOneWidget);
       // 衰退で全パラメータが下限 1.0 に揃うためバランス型になる
       expect(find.text('成長タイプ：バランス型'), findsOneWidget);
+    });
+  });
+
+  group('筋トレ育成連動（applyWorkout）', () {
+    Workout makeWorkout({
+      String exerciseName = 'ベンチプレス',
+      required double weight,
+      required int reps,
+      required int sets,
+      int rir = 2,
+      required DateTime date,
+    }) {
+      return Workout(
+        exerciseName: exerciseName,
+        weight: weight,
+        reps: reps,
+        sets: sets,
+        rir: rir,
+        date: date,
+      );
+    }
+
+    test('自重（0kg）でも基礎経験値と基礎筋肉パラメータが伸び、スタミナ・バランスは変わらない', () {
+      final bodyweight = makeWorkout(
+        exerciseName: '懸垂',
+        weight: 0,
+        reps: 10,
+        sets: 3,
+        date: DateTime(2026, 4, 15, 18, 0),
+      );
+
+      final next = applyWorkout(const PetState(), bodyweight);
+
+      expect(next.exp, baseWorkoutExp);
+      expect(
+        next.muscle,
+        closeTo(PetState.initialParameter + baseWorkoutMuscleGain, 1e-9),
+      );
+      expect(next.stamina, PetState.initialParameter);
+      expect(next.balance, PetState.initialParameter);
+      expect(next.growthType, GrowthType.muscle);
+      expect(next.streakDays, 1);
+      expect(next.lastRecordDate, DateTime(2026, 4, 15));
+    });
+
+    test('ボリュームが大きいほど筋肉パラメータと経験値が大きく伸び、基準以上で上限に達する', () {
+      final date = DateTime(2026, 4, 15, 18, 0);
+      final light = makeWorkout(weight: 20, reps: 10, sets: 2, date: date); // 400
+      final medium = makeWorkout(weight: 60, reps: 8, sets: 3, date: date); // 1440
+      final heavy = makeWorkout(weight: 100, reps: 10, sets: 3, date: date); // 3000 (上限超)
+
+      final afterLight = applyWorkout(const PetState(), light);
+      final afterMedium = applyWorkout(const PetState(), medium);
+      final afterHeavy = applyWorkout(const PetState(), heavy);
+
+      expect(afterMedium.muscle, greaterThan(afterLight.muscle));
+      expect(afterHeavy.muscle, greaterThan(afterMedium.muscle));
+      expect(afterMedium.exp, greaterThan(afterLight.exp));
+      expect(afterHeavy.exp, baseWorkoutExp + maxWorkoutVolumeBonusExp);
+      expect(
+        afterHeavy.muscle,
+        closeTo(
+          PetState.initialParameter +
+              baseWorkoutMuscleGain +
+              maxWorkoutVolumeMuscleGain,
+          1e-9,
+        ),
+      );
+    });
+
+    test('筋トレの経験値加算でもレベルアップと余剰経験値の繰り越しが行われる', () {
+      final workout = makeWorkout(
+        weight: 100,
+        reps: 10,
+        sets: 2, // 2000 -> 25 EXP
+        date: DateTime(2026, 4, 15, 18, 0),
+      );
+      const state = PetState(level: 1, exp: 90);
+
+      final next = applyWorkout(state, workout);
+
+      expect(next.level, 2);
+      expect(next.exp, 15);
+    });
+
+    test('連続記録日数は食事と共通で、筋トレだけの日も連続記録として加算される', () {
+      // 1日目: 食事のみ
+      final day1Meal = _makeMeal(
+        foodName: 'ごはん',
+        date: DateTime(2026, 4, 15, 12, 0),
+        proteinPer100g: 2.5,
+        fatPer100g: 0.3,
+        carbsPer100g: 37.1,
+      );
+      final afterDay1 = applyMeal(const PetState(), day1Meal);
+      expect(afterDay1.streakDays, 1);
+
+      // 2日目: 筋トレのみ -> 連続記録が 2 日に伸びる
+      final day2Workout = makeWorkout(
+        weight: 60,
+        reps: 8,
+        sets: 3,
+        date: DateTime(2026, 4, 16, 19, 0),
+      );
+      final afterDay2 = applyWorkout(afterDay1, day2Workout);
+      expect(afterDay2.streakDays, 2);
+      expect(afterDay2.lastRecordDate, DateTime(2026, 4, 16));
+
+      // 同日の2種目目 -> 連続記録は据え置き
+      final day2Second = makeWorkout(
+        exerciseName: 'スクワット',
+        weight: 80,
+        reps: 8,
+        sets: 3,
+        date: DateTime(2026, 4, 16, 19, 30),
+      );
+      final afterDay2Second = applyWorkout(afterDay2, day2Second);
+      expect(afterDay2Second.streakDays, 2);
+
+      // 3日目: 食事のみ -> 連続記録が 3 日に伸びる
+      final day3Meal = _makeMeal(
+        foodName: '鶏むね肉',
+        date: DateTime(2026, 4, 17, 12, 0),
+        proteinPer100g: 23.3,
+        fatPer100g: 1.9,
+        carbsPer100g: 0.1,
+      );
+      final afterDay3 = applyMeal(afterDay2Second, day3Meal);
+      expect(afterDay3.streakDays, 3);
+      expect(afterDay3.lastRecordDate, DateTime(2026, 4, 17));
+
+      // 過去日の筋トレを後から追加しても連続記録は巻き戻らない
+      final pastWorkout = makeWorkout(
+        weight: 50,
+        reps: 10,
+        sets: 3,
+        date: DateTime(2026, 4, 14, 18, 0),
+      );
+      final afterPast = applyWorkout(afterDay3, pastWorkout);
+      expect(afterPast.streakDays, 3);
+      expect(afterPast.lastRecordDate, DateTime(2026, 4, 17));
     });
   });
 }
