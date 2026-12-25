@@ -11,6 +11,31 @@ enum NutritionInputBasis {
   const NutritionInputBasis(this.label);
 }
 
+/// カスタム食品の分類カテゴリ（料理推定プリセットや手入力登録で分類する）。
+enum CustomFoodCategory {
+  homeDish('家庭料理'),
+  eatingOut('外食'),
+  product('商品');
+
+  final String label;
+
+  const CustomFoodCategory(this.label);
+
+  /// 保存済みJSONの文字列から復元する。未設定・未知の値は後方互換のため「商品」とする。
+  static CustomFoodCategory fromName(String? raw) {
+    if (raw == null || raw.trim().isEmpty) {
+      return CustomFoodCategory.product;
+    }
+    final normalized = raw.trim();
+    for (final value in CustomFoodCategory.values) {
+      if (value.name == normalized || value.label == normalized) {
+        return value;
+      }
+    }
+    return CustomFoodCategory.product;
+  }
+}
+
 /// 1食分あたりの栄養素を 100g あたりへ換算する純粋関数。
 ///
 /// 浮動小数点の丸め誤差を抑えつつ 1食分へ戻したときの精度を保つため、
@@ -27,6 +52,61 @@ double convertServingToPer100g({
     );
   }
   return (value * 100 / servingGrams * 100).round() / 100.0;
+}
+
+/// 100gあたりの栄養素を 1食分あたりへ換算する純粋関数。
+///
+/// バーコード自動入力などで既に 100g あたりとして入力された数値を
+/// フォーム上で「1食分あたり」表示へ切り替える際に使う（小数第2位で丸める）。
+double convertPer100gToServing({
+  required double valuePer100g,
+  required double servingGrams,
+}) {
+  if (servingGrams <= 0) {
+    throw ArgumentError.value(
+      servingGrams,
+      'servingGrams',
+      '1食分の量は 0 より大きい値を指定してください',
+    );
+  }
+  return (valuePer100g * servingGrams / 100 * 100).round() / 100.0;
+}
+
+/// 100gあたり栄養素の妥当性チェック上限値。
+///
+/// - 100g の食品中に含まれる P+F+C の合計が 100g を超えることは物理的にありえない
+/// - 純粋な脂質でも 100g あたり約 900kcal（9kcal/g × 100g）が上限の目安
+const double maxPlausibleMacroSumPer100g = 100.0;
+const double maxPlausibleCaloriesPer100g = 900.0;
+
+/// 100gあたり栄養素が物理的に不自然な値になっていないかを点検し、
+/// 警告メッセージ一覧を返す純粋関数（問題なければ空リスト）。
+///
+/// 二重換算（100gあたりの値をさらに1食分基準で換算してしまう等）や誤入力を
+/// ユーザーへ気づかせるためのソフト警告であり、保存自体は妨げない。
+List<String> validatePer100gNutrition({
+  required double caloriesPer100g,
+  required double proteinPer100g,
+  required double fatPer100g,
+  required double carbsPer100g,
+}) {
+  final warnings = <String>[];
+  final macroSum = proteinPer100g + fatPer100g + carbsPer100g;
+
+  // 浮動小数点の微小誤差で境界ちょうど（100.0g / 900.0kcal）を誤検知しないよう許容差を置く
+  if (macroSum > maxPlausibleMacroSumPer100g + 1e-6) {
+    warnings.add(
+      '100gあたりのP+F+C合計が ${macroSum.toStringAsFixed(1)}g（100g超）になっています。'
+      '「100gあたり」と「1食分あたり」の基準や入力値を確認してください。',
+    );
+  }
+  if (caloriesPer100g > maxPlausibleCaloriesPer100g + 1e-6) {
+    warnings.add(
+      '100gあたりのカロリーが ${caloriesPer100g.toStringAsFixed(0)}kcal（900kcal超）になっています。'
+      '入力値や基準（100gあたり / 1食分あたり）が正しいか確認してください。',
+    );
+  }
+  return warnings;
 }
 
 /// バーコード文字列の空白・ハイフンを除いて正規化する。
@@ -58,6 +138,15 @@ class CustomFood {
   /// アプリ同梱の定番商品プリセットかどうか（ユーザー登録分は false）。
   final bool isPreset;
 
+  /// 食品のカテゴリ（家庭料理 / 外食 / 商品）。旧データでは「商品」扱い。
+  final CustomFoodCategory category;
+
+  /// 料理名推定などで作成した推定値プリセットかどうか（旧データは false）。
+  final bool isEstimated;
+
+  /// 推定の根拠・方法などの補足メモ（任意）。
+  final String? estimateNote;
+
   const CustomFood({
     required this.id,
     required this.name,
@@ -69,6 +158,9 @@ class CustomFood {
     this.servingGrams,
     this.servingLabel,
     this.isPreset = false,
+    this.category = CustomFoodCategory.product,
+    this.isEstimated = false,
+    this.estimateNote,
   });
 
   /// 1食分あたりの栄養素と 1食分の量（g）から、100gあたりに換算した CustomFood を生成する。
@@ -83,9 +175,15 @@ class CustomFood {
     String? barcode,
     String? servingLabel,
     bool isPreset = false,
+    CustomFoodCategory category = CustomFoodCategory.product,
+    bool isEstimated = false,
+    String? estimateNote,
   }) {
     final normalizedBarcode = barcode != null && barcode.trim().isNotEmpty
         ? normalizeBarcode(barcode)
+        : null;
+    final cleanedNote = estimateNote != null && estimateNote.trim().isNotEmpty
+        ? estimateNote.trim()
         : null;
     return CustomFood(
       id: id,
@@ -110,6 +208,9 @@ class CustomFood {
       servingGrams: servingGrams,
       servingLabel: servingLabel,
       isPreset: isPreset,
+      category: category,
+      isEstimated: isEstimated,
+      estimateNote: cleanedNote,
     );
   }
 
@@ -150,6 +251,9 @@ class CustomFood {
     double? servingGrams,
     String? servingLabel,
     bool? isPreset,
+    CustomFoodCategory? category,
+    bool? isEstimated,
+    String? estimateNote,
   }) {
     return CustomFood(
       id: id ?? this.id,
@@ -162,6 +266,9 @@ class CustomFood {
       servingGrams: servingGrams ?? this.servingGrams,
       servingLabel: servingLabel ?? this.servingLabel,
       isPreset: isPreset ?? this.isPreset,
+      category: category ?? this.category,
+      isEstimated: isEstimated ?? this.isEstimated,
+      estimateNote: estimateNote ?? this.estimateNote,
     );
   }
 
@@ -176,6 +283,10 @@ class CustomFood {
       'barcode': barcode,
       'servingGrams': servingGrams,
       'servingLabel': servingLabel,
+      'category': category.name,
+      'isEstimated': isEstimated,
+      if (estimateNote != null && estimateNote!.trim().isNotEmpty)
+        'estimateNote': estimateNote!.trim(),
     };
   }
 
@@ -183,6 +294,10 @@ class CustomFood {
     final rawBarcode = map['barcode'] as String?;
     final cleanedBarcode = rawBarcode != null && rawBarcode.trim().isNotEmpty
         ? normalizeBarcode(rawBarcode)
+        : null;
+    final rawNote = map['estimateNote'] as String?;
+    final cleanedNote = rawNote != null && rawNote.trim().isNotEmpty
+        ? rawNote.trim()
         : null;
 
     return CustomFood(
@@ -196,6 +311,9 @@ class CustomFood {
       servingGrams: (map['servingGrams'] as num?)?.toDouble(),
       servingLabel: map['servingLabel'] as String?,
       isPreset: false,
+      category: CustomFoodCategory.fromName(map['category'] as String?),
+      isEstimated: map['isEstimated'] == true,
+      estimateNote: cleanedNote,
     );
   }
 }
@@ -340,6 +458,9 @@ List<CustomFood> upsertCustomFoodInList(
     servingGrams: food.servingGrams,
     servingLabel: food.servingLabel,
     isPreset: food.isPreset,
+    category: food.category,
+    isEstimated: food.isEstimated,
+    estimateNote: food.estimateNote,
   );
 
   bool hasSameBarcode(CustomFood existing) {

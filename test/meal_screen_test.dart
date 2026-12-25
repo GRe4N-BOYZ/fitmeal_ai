@@ -14,6 +14,7 @@ import 'package:fitmeal_ai/screens/meal/meal_screen.dart';
 import 'package:fitmeal_ai/services/chain_preset_database.dart';
 import 'package:fitmeal_ai/services/food_database.dart';
 import 'package:fitmeal_ai/services/health_service.dart';
+import 'package:fitmeal_ai/services/home_dish_preset_database.dart';
 import 'package:fitmeal_ai/services/meal_storage.dart';
 import 'package:fitmeal_ai/services/pet_storage.dart';
 import 'package:fitmeal_ai/services/unit_preset_database.dart';
@@ -54,6 +55,9 @@ void main() {
   );
   final chainDb = ChainPresetDatabase.parse(
     File('assets/chain_presets.json').readAsStringSync(),
+  );
+  final homeDishDb = HomeDishPresetDatabase.parse(
+    File('assets/home_dish_presets.json').readAsStringSync(),
   );
 
   testWidgets('選択した日付の食事と栄養だけを表示し、前日・翌日へ切り替えられる', (
@@ -553,5 +557,73 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('graph_calories_average')), findsNothing);
     expect(find.text('記録がまだありません'), findsWidgets);
+  });
+
+  testWidgets('家庭料理プリセットの記録には推定バッジが表示され、1人前＋量感で編集できる', (
+    WidgetTester tester,
+  ) async {
+    final today = DateTime(2026, 4, 15);
+    final kimchi = homeDishDb.search('キムチ鍋').single;
+    final meal = Meal(
+      mealType: MealType.dinner,
+      foodName: kimchi.name,
+      quantity: kimchi.quantityForServings(1.0),
+      foodId: kimchi.id,
+      date: DateTime(2026, 4, 15, 19, 0),
+      caloriesPer100g: kimchi.caloriesPer100g,
+      proteinPer100g: kimchi.proteinPer100g,
+      fatPer100g: kimchi.fatPer100g,
+      carbsPer100g: kimchi.carbsPer100g,
+    );
+
+    SharedPreferences.setMockInitialValues({
+      'meals': [jsonEncode(meal.toMap())],
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: MealScreen(
+          initialDate: today,
+          foodDatabase: foodDb,
+          unitPresetDatabase: unitDb,
+          chainPresetDatabase: chainDb,
+          homeDishPresetDatabase: homeDishDb,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final dinnerSlot = find.byKey(const Key('meal_slot_dinner'));
+    expect(
+      find.descendant(of: dinnerSlot, matching: find.text('キムチ鍋（1人前）')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: dinnerSlot, matching: find.text('推定')),
+      findsOneWidget,
+    );
+
+    // 編集シートで 1人前 (450g) × 多め（585g）へ更新できる
+    await tester.ensureVisible(find.byKey(const Key('meal_item_dinner_0')));
+    await tester.tap(find.byKey(const Key('meal_item_dinner_0')));
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(ChoiceChip, '1人前 (450g)'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, '多め'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(
+      find.byKey(const Key('save_edited_meal_button')),
+    );
+    await tester.tap(find.byKey(const Key('save_edited_meal_button')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(of: dinnerSlot, matching: find.text('585 g')),
+      findsOneWidget,
+    );
+    // 450 * 1.3 = 585 kcal
+    expect(find.text('カロリー  585 kcal'), findsOneWidget);
   });
 }

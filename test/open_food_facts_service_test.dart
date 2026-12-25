@@ -71,6 +71,120 @@ void main() {
       expect(parseOpenFoodFactsResponse('not json'), isNull);
       expect(parseOpenFoodFactsResponse('[]'), isNull);
     });
+
+    test(
+      '回帰: バーコード4571401995074相当で *_100g と *_serving の両方がある場合は *_100g をそのまま使い二重換算しない',
+      () {
+        final body = jsonEncode({
+          'code': '4571401995074',
+          'status': 1,
+          'product': {
+            'product_name_ja': '100%ナチュラルミセルミックスプロテイン MXPミルクチョコレート味',
+            'serving_quantity': 40,
+            'serving_size': '40 g',
+            'nutrition_data_per': '100g',
+            'nutriments': {
+              'energy-kcal': 352.5,
+              'energy-kcal_100g': 352.5,
+              'energy-kcal_serving': 141,
+              'energy-kj_100g': 1540.25,
+              'energy-kj_serving': 616,
+              'proteins': 56,
+              'proteins_100g': 56,
+              'proteins_serving': 22.4,
+              'fat': 2,
+              'fat_100g': 2,
+              'fat_serving': 0.8,
+              'carbohydrates': 30.25,
+              'carbohydrates_100g': 30.25,
+              'carbohydrates_serving': 12.1,
+            },
+          },
+        });
+
+        final product = parseOpenFoodFactsResponse(body);
+        expect(product, isNotNull);
+        expect(product!.barcode, '4571401995074');
+        expect(product.servingGrams, 40.0);
+        // 2.5倍の二重換算（881.25 / 140 / 5 / 75.63）にならず、正しい100gあたり値がそのまま返る
+        expect(product.caloriesPer100g, 352.5);
+        expect(product.proteinPer100g, 56.0);
+        expect(product.fatPer100g, 2.0);
+        expect(product.carbsPer100g, 30.25);
+      },
+    );
+
+    test('*_100g が無く *_serving のみ存在する場合は serving_size で1回だけ100g換算する', () {
+      final body = jsonEncode({
+        'code': '4571401995074',
+        'status': 1,
+        'product': {
+          'product_name_ja': 'ミセルミックスプロテイン',
+          'serving_size': '40 g',
+          'nutrition_data_per': 'serving',
+          'nutriments': {
+            'energy-kcal_serving': 141,
+            'proteins_serving': 22.4,
+            'fat_serving': 0.8,
+            'carbohydrates_serving': 12.1,
+          },
+        },
+      });
+
+      final product = parseOpenFoodFactsResponse(body);
+      expect(product, isNotNull);
+      expect(product!.servingGrams, 40.0);
+      expect(product.caloriesPer100g, 352.5);
+      expect(product.proteinPer100g, 56.0);
+      expect(product.fatPer100g, 2.0);
+      expect(product.carbsPer100g, 30.25);
+    });
+
+    test('*_serving のみで serving_size が不明な場合は誤換算せず栄養素を null にする', () {
+      final body = jsonEncode({
+        'code': '4571401995074',
+        'status': 1,
+        'product': {
+          'product_name_ja': 'ミセルミックスプロテイン',
+          'nutrition_data_per': 'serving',
+          'nutriments': {
+            'energy-kcal_serving': 141,
+            'proteins_serving': 22.4,
+            'fat_serving': 0.8,
+            'carbohydrates_serving': 12.1,
+          },
+        },
+      });
+
+      final product = parseOpenFoodFactsResponse(body);
+      expect(product, isNotNull);
+      expect(product!.name, 'ミセルミックスプロテイン');
+      expect(product.caloriesPer100g, isNull);
+      expect(product.proteinPer100g, isNull);
+      expect(product.fatPer100g, isNull);
+      expect(product.carbsPer100g, isNull);
+    });
+
+    test('energy-kj_serving のみ存在する場合も kJ→kcal と 100g換算を1回だけ行う', () {
+      final body = jsonEncode({
+        'code': '4901234567899',
+        'status': 1,
+        'product': {
+          'product_name_ja': 'テスト商品',
+          'serving_size': '40g',
+          'nutriments': {
+            'energy-kj_serving': 590,
+            'proteins_serving': 22.4,
+          },
+        },
+      });
+
+      final product = parseOpenFoodFactsResponse(body);
+      expect(product, isNotNull);
+      // 590 kJ / 4.184 * (100 / 40) ≒ 352.5 kcal
+      expect(product!.caloriesPer100g, closeTo(352.5, 0.1));
+      expect(product.proteinPer100g, 56.0);
+    });
   });
 
   group('OpenFoodFactsService（MockClient による HTTP 検証）', () {

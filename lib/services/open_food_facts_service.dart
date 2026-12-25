@@ -68,24 +68,34 @@ OpenFoodFactsProduct? parseOpenFoodFactsResponse(
       ? product['nutriments'] as Map<String, dynamic>
       : const <String, dynamic>{};
 
-  // kcal を優先し、無ければ kJ 表記から kcal へ換算する（1 kcal ≒ 4.184 kJ）
-  double? calories =
-      _parseDouble(nutriments['energy-kcal_100g']) ??
-      _parseDouble(nutriments['energy-kcal']);
-  if (calories == null) {
-    final energyKj =
-        _parseDouble(nutriments['energy-kj_100g']) ??
-        _parseDouble(nutriments['energy_100g']);
-    if (energyKj != null) {
-      calories = (energyKj / 4.184 * 10).round() / 10.0;
-    }
-  }
-
-  final protein = _parseDouble(nutriments['proteins_100g']);
-  final fat = _parseDouble(nutriments['fat_100g']);
-  final carbs = _parseDouble(nutriments['carbohydrates_100g']);
-
+  // *_serving のみ存在する商品の 100g 換算に使うため、先に 1食分の量(g) を抽出する
   final servingGrams = _extractServingGrams(product);
+
+  // nutriments の *_100g がある場合はそのまま採用して一切換算しない（二重換算防止）。
+  // *_100g が無く *_serving しか無い場合のみ servingGrams で1回だけ 100g 換算する。
+  final calories = _extractCaloriesPer100g(
+    nutriments,
+    nutritionDataPer: product['nutrition_data_per']?.toString(),
+    servingGrams: servingGrams,
+  );
+  final protein = _extractNutrientPer100g(
+    nutriments,
+    per100gKey: 'proteins_100g',
+    perServingKey: 'proteins_serving',
+    servingGrams: servingGrams,
+  );
+  final fat = _extractNutrientPer100g(
+    nutriments,
+    per100gKey: 'fat_100g',
+    perServingKey: 'fat_serving',
+    servingGrams: servingGrams,
+  );
+  final carbs = _extractNutrientPer100g(
+    nutriments,
+    per100gKey: 'carbohydrates_100g',
+    perServingKey: 'carbohydrates_serving',
+    servingGrams: servingGrams,
+  );
 
   // 商品名も栄養素も一切取れない空レコードは未ヒット扱いにする
   if (name.isEmpty &&
@@ -123,6 +133,90 @@ double? _parseDouble(dynamic value) {
   if (value is String) {
     return double.tryParse(value.trim());
   }
+  return null;
+}
+
+/// nutriments から指定栄養素の 100g あたり値を取得する。
+///
+/// `*_100g` が存在する場合は換算せずそのまま返し、
+/// `*_100g` が無く `*_serving` のみ存在する場合に限り `servingGrams` で1回だけ 100g 換算する。
+double? _extractNutrientPer100g(
+  Map<String, dynamic> nutriments, {
+  required String per100gKey,
+  required String perServingKey,
+  required double? servingGrams,
+}) {
+  final per100g = _parseDouble(nutriments[per100gKey]);
+  if (per100g != null) {
+    return per100g;
+  }
+
+  final perServing = _parseDouble(nutriments[perServingKey]);
+  if (perServing != null && servingGrams != null && servingGrams > 0) {
+    return convertServingToPer100g(
+      value: perServing,
+      servingGrams: servingGrams,
+    );
+  }
+  return null;
+}
+
+/// nutriments から 100g あたりのカロリー（kcal）を取得する。
+///
+/// 優先順位:
+/// 1. `energy-kcal_100g`（そのまま使用・換算しない）
+/// 2. `energy-kj_100g` / `energy_100g`（100gあたりの kJ→kcal 換算のみ）
+/// 3. `energy-kcal_serving`（*_100g が無い場合のみ servingGrams で1回だけ 100g 換算）
+/// 4. `energy-kj_serving` / `energy_serving`（*_100g が無い場合のみ kJ→kcal と 100g 換算を1回だけ実施）
+/// 5. サフィックス無しの `energy-kcal`（補助フォールバック）
+double? _extractCaloriesPer100g(
+  Map<String, dynamic> nutriments, {
+  required String? nutritionDataPer,
+  required double? servingGrams,
+}) {
+  final kcal100g = _parseDouble(nutriments['energy-kcal_100g']);
+  if (kcal100g != null) {
+    return kcal100g;
+  }
+
+  final kj100g =
+      _parseDouble(nutriments['energy-kj_100g']) ??
+      _parseDouble(nutriments['energy_100g']);
+  if (kj100g != null) {
+    return (kj100g / 4.184 * 10).round() / 10.0;
+  }
+
+  if (servingGrams != null && servingGrams > 0) {
+    final kcalServing = _parseDouble(nutriments['energy-kcal_serving']);
+    if (kcalServing != null) {
+      return convertServingToPer100g(
+        value: kcalServing,
+        servingGrams: servingGrams,
+      );
+    }
+
+    final kjServing =
+        _parseDouble(nutriments['energy-kj_serving']) ??
+        _parseDouble(nutriments['energy_serving']);
+    if (kjServing != null) {
+      return ((kjServing / 4.184) * 100 / servingGrams * 10).round() / 10.0;
+    }
+  }
+
+  final rawKcal = _parseDouble(nutriments['energy-kcal']);
+  if (rawKcal != null) {
+    if (nutritionDataPer?.trim().toLowerCase() == 'serving') {
+      if (servingGrams != null && servingGrams > 0) {
+        return convertServingToPer100g(
+          value: rawKcal,
+          servingGrams: servingGrams,
+        );
+      }
+      return null;
+    }
+    return rawKcal;
+  }
+
   return null;
 }
 

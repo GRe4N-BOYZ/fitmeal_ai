@@ -1,0 +1,3025 @@
+{
+  "source": "日本食品標準成分表（八訂）増補2023年（文部科学省）から引用した食材データに基づくレシピテンプレート",
+  "templates": [
+    {
+      "id": "tpl_sushi_nigiri",
+      "name": "にぎり寿司（8貫）",
+      "category": "eatingOut",
+      "servingLabel": "1人前",
+      "keywords": [
+        "寿司",
+        "すし",
+        "スシ",
+        "にぎり寿司",
+        "握り寿司",
+        "お寿司",
+        "にぎり",
+        "回転寿司"
+      ],
+      "ingredients": [
+        {
+          "name": "ごはん",
+          "foodId": "01088",
+          "grams": 160
+        },
+        {
+          "name": "すし酢",
+          "foodId": "17102",
+          "grams": 20
+        },
+        {
+          "name": "まぐろ赤身",
+          "foodId": "10425",
+          "grams": 35
+        },
+        {
+          "name": "サーモン",
+          "foodId": "10144",
+          "grams": 30
+        },
+        {
+          "name": "えび（ゆで）",
+          "foodId": "10322",
+          "grams": 25
+        },
+        {
+          "name": "はまち",
+          "foodId": "10243",
+          "grams": 30
+        },
+        {
+          "name": "まだい",
+          "foodId": "10192",
+          "grams": 25
+        },
+        {
+          "name": "鶏卵（玉子）",
+          "foodId": "12004",
+          "grams": 25
+        }
+      ]
+    },
+    {
+      "id": "tpl_kaisen_don",
+      "name": "海鮮丼",
+      "category": "eatingOut",
+      "servingLabel": "1杯",
+      "keywords": [
+        "海鮮丼",
+        "かいせんどん",
+        "海鮮どんぶり",
+        "刺し身丼",
+        "刺身丼"
+      ],
+      "ingredients": [
+        {
+          "name": "ごはん",
+          "foodId": "01088",
+          "grams": 230
+        },
+        {
+          "name": "すし酢",
+          "foodId": "17102",
+          "grams": 20
+        },
+        {
+          "name": "まぐろ赤身",
+          "foodId": "10425",
+          "grams": 45
+        },
+        {
+          "name": "サーモン",
+          "foodId": "10144",
+          "grams": 40
+        },
+        {
+          "name": "はまち",
+          "foodId": "10243",
+          "grams": 35
+        },
+        {
+          "name": "甘えび",
+          "foodId": "10319",
+          "grams": 25
+        },
+        {
+          "name": "ほたて",
+          "foodId": "10313",
+          "grams": 25
+        },
+        {
+          "name": "しょうゆ",
+          "foodId": "17007",
+          "grams": 10
+        }
+      ]
+    },
+    {
+      "id": "tpl_salmon_don",
+      "name": "サーモン丼",
+      "category": "eatingOut",
+      "servingLabel": "1杯",
+      "keywords": [
+        "サーモン丼",
+        "さーもんどん",
+        "鮭丼",
+        "サーモンアボカド丼"
+      ],
+      "ingredients": [
+        {
+          "name": "ごはん",
+          "foodId": "01088",
+          "grams": 230
+        },
+        {
+          "name": "すし酢",
+          "foodId": "17102",
+          "grams": 15
+        },
+        {
+          "name": "サーモン",
+          "foodId": "10144",
+          "grams": 100
+        },
+        {
+          "name": "アボカド",
+          "foodId": "07006",
+          "grams": 30
+        },
+        {
+          "name": "焼きのり",
+          "foodId": "09004",
+          "grams": 2
+        },
+        {
+          "name": "しょうゆ",
+          "foodId": "17007",
+          "grams": 10
+        }
+      ]
+    },
+    {
+      "id": "tpl_chirashi_sushi",
+      "name": "ちらし寿司",
+      "category": "homeDish",
+      "servingLabel": "1人前",
+      "keywords": [
+        "ちらし寿司",
+        "ちらしずし",
+        "ちらし",
+        "ばらちらし",
+        "五目寿司"
+      ],
+      "ingredients": [
+        {
+          "name": "ごはん",
+          "foodId": "01088",
+          "grams": 220
+        },
+        {
+          "name": "すし酢（ちらし用）",
+          "foodId": "17101",
+          "grams": 25
+        },
+        {
+          "name": "まぐろ赤身",
+          "foodId": "10425",
+          "grams": 35
+        },
+        {
+          "name": "えび（ゆで）",
+          "foodId": "10322",
+          "grams": 30
+        },
+        {
+          "name": "錦糸卵（鶏卵）",
+          "foodId": "12004",
+          "grams": 40
+        },
+        {
+          "name": "れんこん",
+          "foodId": "06318",
+          "grams": 30
+        },
+        {
+          "name": "焼きのり",
+          "foodId": "09004",
+          "grams": 2
+        }
+      ]
+    },
+    {
+      "id": "tpl_tekka_maki",
+      "name": "鉄火巻（2本）",
+      "category": "eatingOut",
+      "servingLabel": "1人前",
+      "keywords": [
+        "鉄火巻",
+        "鉄火巻き",
+        "てっかまき",
+        "巻き寿司",
+        "細巻き",
+        "海苔巻き"
+      ],
+      "ingredients": [
+        {
+          "name": "ごはん",
+          "foodId": "01088",
+          "grams": 160
+        },
+        {
+          "name": "すし酢（巻き寿司用）",
+          "foodId": "17103",
+          "grams": 20
+        },
+        {
+          "name": "まぐろ赤身",
+          "foodId": "10425",
+          "grams": 60
+        },
+        {
+          "name": "焼きのり",
+          "foodId": "09004",
+          "grams": 6
+        },
+        {
+          "name": "しょうゆ",
+          "foodId": "17007",
+          "grams": 8
+        }
+      ]
+    },
+    {
+      "id": "tpl_inari_sushi",
+      "name": "いなり寿司（3個）",
+      "category": "homeDish",
+      "servingLabel": "1人前",
+      "keywords": [
+        "いなり寿司",
+        "いなりずし",
+        "稲荷寿司",
+        "おいなりさん",
+        "いなり"
+      ],
+      "ingredients": [
+        {
+          "name": "ごはん",
+          "foodId": "01088",
+          "grams": 150
+        },
+        {
+          "name": "すし酢（ちらし・稲荷用）",
+          "foodId": "17101",
+          "grams": 18
+        },
+        {
+          "name": "油揚げ（甘煮）",
+          "foodId": "04095",
+          "grams": 60
+        },
+        {
+          "name": "いりごま",
+          "foodId": "05018",
+          "grams": 3
+        }
+      ]
+    },
+    {
+      "id": "tpl_carbonara",
+      "name": "カルボナーラ",
+      "category": "eatingOut",
+      "servingLabel": "1人前",
+      "keywords": [
+        "カルボナーラ",
+        "かるぼなーら",
+        "スパゲッティカルボナーラ",
+        "パスタカルボナーラ"
+      ],
+      "ingredients": [
+        {
+          "name": "スパゲッティ（ゆで）",
+          "foodId": "01064",
+          "grams": 240
+        },
+        {
+          "name": "ベーコン（焼き）",
+          "foodId": "11315",
+          "grams": 40
+        },
+        {
+          "name": "鶏卵",
+          "foodId": "12004",
+          "grams": 50
+        },
+        {
+          "name": "生クリーム",
+          "foodId": "13014",
+          "grams": 40
+        },
+        {
+          "name": "パルメザンチーズ",
+          "foodId": "13038",
+          "grams": 15
+        },
+        {
+          "name": "オリーブ油",
+          "foodId": "14001",
+          "grams": 8
+        }
+      ]
+    },
+    {
+      "id": "tpl_peperoncino",
+      "name": "ペペロンチーノ",
+      "category": "homeDish",
+      "servingLabel": "1人前",
+      "keywords": [
+        "ペペロンチーノ",
+        "ぺぺろんちーの",
+        "アーリオオーリオ",
+        "アーリオ・オーリオ"
+      ],
+      "ingredients": [
+        {
+          "name": "スパゲッティ（ゆで）",
+          "foodId": "01064",
+          "grams": 240
+        },
+        {
+          "name": "オリーブ油",
+          "foodId": "14001",
+          "grams": 18
+        },
+        {
+          "name": "にんにく",
+          "foodId": "06223",
+          "grams": 10
+        },
+        {
+          "name": "ベーコン（焼き）",
+          "foodId": "11315",
+          "grams": 20
+        }
+      ]
+    },
+    {
+      "id": "tpl_meat_sauce_pasta",
+      "name": "ミートソースパスタ",
+      "category": "homeDish",
+      "servingLabel": "1人前",
+      "keywords": [
+        "ミートソース",
+        "ミートソースパスタ",
+        "ボロネーゼ",
+        "ぼろねーぜ",
+        "ミートスパゲッティ"
+      ],
+      "ingredients": [
+        {
+          "name": "スパゲッティ（ゆで）",
+          "foodId": "01064",
+          "grams": 240
+        },
+        {
+          "name": "牛ひき肉",
+          "foodId": "11089",
+          "grams": 60
+        },
+        {
+          "name": "たまねぎ",
+          "foodId": "06153",
+          "grams": 40
+        },
+        {
+          "name": "にんじん",
+          "foodId": "06214",
+          "grams": 20
+        },
+        {
+          "name": "トマトピューレー",
+          "foodId": "17034",
+          "grams": 70
+        },
+        {
+          "name": "トマトケチャップ",
+          "foodId": "17036",
+          "grams": 20
+        },
+        {
+          "name": "オリーブ油",
+          "foodId": "14001",
+          "grams": 10
+        },
+        {
+          "name": "パルメザンチーズ",
+          "foodId": "13038",
+          "grams": 8
+        }
+      ]
+    },
+    {
+      "id": "tpl_mentaiko_pasta",
+      "name": "明太子パスタ",
+      "category": "homeDish",
+      "servingLabel": "1人前",
+      "keywords": [
+        "明太子パスタ",
+        "めんたいこパスタ",
+        "たらこパスタ",
+        "たらこスパゲッティ",
+        "明太パスタ"
+      ],
+      "ingredients": [
+        {
+          "name": "スパゲッティ（ゆで）",
+          "foodId": "01064",
+          "grams": 240
+        },
+        {
+          "name": "からし明太子",
+          "foodId": "10204",
+          "grams": 35
+        },
+        {
+          "name": "有塩バター",
+          "foodId": "14017",
+          "grams": 15
+        },
+        {
+          "name": "生クリーム",
+          "foodId": "13014",
+          "grams": 15
+        },
+        {
+          "name": "焼きのり",
+          "foodId": "09004",
+          "grams": 2
+        }
+      ]
+    },
+    {
+      "id": "tpl_tomato_cream_pasta",
+      "name": "トマトクリームパスタ",
+      "category": "eatingOut",
+      "servingLabel": "1人前",
+      "keywords": [
+        "トマトクリームパスタ",
+        "トマトクリーム",
+        "海老トマトクリーム",
+        "エビトマトクリーム"
+      ],
+      "ingredients": [
+        {
+          "name": "スパゲッティ（ゆで）",
+          "foodId": "01064",
+          "grams": 240
+        },
+        {
+          "name": "えび（ブラックタイガー）",
+          "foodId": "10329",
+          "grams": 50
+        },
+        {
+          "name": "トマトピューレー",
+          "foodId": "17034",
+          "grams": 80
+        },
+        {
+          "name": "生クリーム",
+          "foodId": "13014",
+          "grams": 45
+        },
+        {
+          "name": "たまねぎ",
+          "foodId": "06153",
+          "grams": 30
+        },
+        {
+          "name": "オリーブ油",
+          "foodId": "14001",
+          "grams": 10
+        }
+      ]
+    },
+    {
+      "id": "tpl_genovese_pasta",
+      "name": "ジェノベーゼパスタ",
+      "category": "eatingOut",
+      "servingLabel": "1人前",
+      "keywords": [
+        "ジェノベーゼ",
+        "じぇのべーぜ",
+        "バジルパスタ",
+        "ジェノベーゼパスタ"
+      ],
+      "ingredients": [
+        {
+          "name": "スパゲッティ（ゆで）",
+          "foodId": "01064",
+          "grams": 240
+        },
+        {
+          "name": "バジル",
+          "foodId": "06238",
+          "grams": 15
+        },
+        {
+          "name": "オリーブ油",
+          "foodId": "14001",
+          "grams": 20
+        },
+        {
+          "name": "パルメザンチーズ",
+          "foodId": "13038",
+          "grams": 15
+        },
+        {
+          "name": "じゃがいも",
+          "foodId": "02017",
+          "grams": 40
+        }
+      ]
+    },
+    {
+      "id": "tpl_katsudon",
+      "name": "かつ丼",
+      "category": "eatingOut",
+      "servingLabel": "1杯",
+      "keywords": [
+        "かつ丼",
+        "カツ丼",
+        "かつどん",
+        "ロースかつ丼",
+        "ヒレカツ丼"
+      ],
+      "ingredients": [
+        {
+          "name": "ごはん",
+          "foodId": "01088",
+          "grams": 240
+        },
+        {
+          "name": "豚ロース",
+          "foodId": "11123",
+          "grams": 100
+        },
+        {
+          "name": "パン粉（乾燥）",
+          "foodId": "01079",
+          "grams": 20
+        },
+        {
+          "name": "薄力粉",
+          "foodId": "01015",
+          "grams": 10
+        },
+        {
+          "name": "揚げ油（吸油分）",
+          "foodId": "14006",
+          "grams": 18
+        },
+        {
+          "name": "鶏卵",
+          "foodId": "12004",
+          "grams": 60
+        },
+        {
+          "name": "たまねぎ",
+          "foodId": "06153",
+          "grams": 50
+        },
+        {
+          "name": "めんつゆ（2倍濃縮）",
+          "foodId": "17141",
+          "grams": 30
+        },
+        {
+          "name": "砂糖",
+          "foodId": "03003",
+          "grams": 8
+        }
+      ]
+    },
+    {
+      "id": "tpl_tendon",
+      "name": "天丼",
+      "category": "eatingOut",
+      "servingLabel": "1杯",
+      "keywords": [
+        "天丼",
+        "てんどん",
+        "上天丼",
+        "海老天丼",
+        "野菜天丼"
+      ],
+      "ingredients": [
+        {
+          "name": "ごはん",
+          "foodId": "01088",
+          "grams": 240
+        },
+        {
+          "name": "えび（ブラックタイガー）",
+          "foodId": "10329",
+          "grams": 60
+        },
+        {
+          "name": "あかいか",
+          "foodId": "10342",
+          "grams": 35
+        },
+        {
+          "name": "かぼちゃ",
+          "foodId": "06046",
+          "grams": 35
+        },
+        {
+          "name": "なす",
+          "foodId": "06191",
+          "grams": 35
+        },
+        {
+          "name": "薄力粉（天ぷら衣）",
+          "foodId": "01015",
+          "grams": 30
+        },
+        {
+          "name": "揚げ油（吸油分）",
+          "foodId": "14006",
+          "grams": 22
+        },
+        {
+          "name": "めんつゆ（2倍濃縮）",
+          "foodId": "17141",
+          "grams": 25
+        },
+        {
+          "name": "砂糖",
+          "foodId": "03003",
+          "grams": 8
+        }
+      ]
+    },
+    {
+      "id": "tpl_gyudon",
+      "name": "牛丼",
+      "category": "eatingOut",
+      "servingLabel": "1杯",
+      "keywords": [
+        "牛丼",
+        "ぎゅうどん",
+        "牛めし",
+        "牛飯"
+      ],
+      "ingredients": [
+        {
+          "name": "ごはん",
+          "foodId": "01088",
+          "grams": 240
+        },
+        {
+          "name": "牛ばら肉",
+          "foodId": "11046",
+          "grams": 85
+        },
+        {
+          "name": "たまねぎ",
+          "foodId": "06153",
+          "grams": 60
+        },
+        {
+          "name": "しょうゆ",
+          "foodId": "17007",
+          "grams": 15
+        },
+        {
+          "name": "本みりん",
+          "foodId": "16025",
+          "grams": 12
+        },
+        {
+          "name": "砂糖",
+          "foodId": "03003",
+          "grams": 8
+        }
+      ]
+    },
+    {
+      "id": "tpl_unaju",
+      "name": "うな重",
+      "category": "eatingOut",
+      "servingLabel": "1人前",
+      "keywords": [
+        "うな重",
+        "うな丼",
+        "鰻重",
+        "鰻丼",
+        "うなぎ丼",
+        "ひつまぶし"
+      ],
+      "ingredients": [
+        {
+          "name": "ごはん",
+          "foodId": "01088",
+          "grams": 230
+        },
+        {
+          "name": "うなぎかば焼き",
+          "foodId": "10070",
+          "grams": 110
+        },
+        {
+          "name": "しょうゆ",
+          "foodId": "17007",
+          "grams": 12
+        },
+        {
+          "name": "本みりん",
+          "foodId": "16025",
+          "grams": 12
+        },
+        {
+          "name": "砂糖",
+          "foodId": "03003",
+          "grams": 8
+        }
+      ]
+    },
+    {
+      "id": "tpl_bibimbap",
+      "name": "ビビンバ",
+      "category": "eatingOut",
+      "servingLabel": "1杯",
+      "keywords": [
+        "ビビンバ",
+        "びびんば",
+        "石焼ビビンバ",
+        "ビビンパ"
+      ],
+      "ingredients": [
+        {
+          "name": "ごはん",
+          "foodId": "01088",
+          "grams": 220
+        },
+        {
+          "name": "牛もも肉",
+          "foodId": "11021",
+          "grams": 70
+        },
+        {
+          "name": "ほうれんそう",
+          "foodId": "06267",
+          "grams": 40
+        },
+        {
+          "name": "もやし",
+          "foodId": "06291",
+          "grams": 50
+        },
+        {
+          "name": "にんじん",
+          "foodId": "06214",
+          "grams": 30
+        },
+        {
+          "name": "キムチ",
+          "foodId": "06236",
+          "grams": 35
+        },
+        {
+          "name": "鶏卵",
+          "foodId": "12004",
+          "grams": 50
+        },
+        {
+          "name": "ごま油",
+          "foodId": "14002",
+          "grams": 10
+        },
+        {
+          "name": "焼き肉のたれ",
+          "foodId": "17113",
+          "grams": 20
+        }
+      ]
+    },
+    {
+      "id": "tpl_locomoco",
+      "name": "ロコモコ丼",
+      "category": "eatingOut",
+      "servingLabel": "1人前",
+      "keywords": [
+        "ロコモコ",
+        "ろこもこ",
+        "ロコモコ丼"
+      ],
+      "ingredients": [
+        {
+          "name": "ごはん",
+          "foodId": "01088",
+          "grams": 220
+        },
+        {
+          "name": "牛ひき肉",
+          "foodId": "11089",
+          "grams": 90
+        },
+        {
+          "name": "たまねぎ",
+          "foodId": "06153",
+          "grams": 30
+        },
+        {
+          "name": "パン粉（乾燥）",
+          "foodId": "01079",
+          "grams": 10
+        },
+        {
+          "name": "鶏卵（目玉焼き）",
+          "foodId": "12004",
+          "grams": 50
+        },
+        {
+          "name": "レタス",
+          "foodId": "06312",
+          "grams": 30
+        },
+        {
+          "name": "トマト",
+          "foodId": "06182",
+          "grams": 30
+        },
+        {
+          "name": "デミグラスソース",
+          "foodId": "17105",
+          "grams": 50
+        },
+        {
+          "name": "植物油",
+          "foodId": "14006",
+          "grams": 8
+        }
+      ]
+    },
+    {
+      "id": "tpl_taco_rice",
+      "name": "タコライス",
+      "category": "eatingOut",
+      "servingLabel": "1人前",
+      "keywords": [
+        "タコライス",
+        "たこらいす"
+      ],
+      "ingredients": [
+        {
+          "name": "ごはん",
+          "foodId": "01088",
+          "grams": 220
+        },
+        {
+          "name": "牛ひき肉",
+          "foodId": "11089",
+          "grams": 80
+        },
+        {
+          "name": "レタス",
+          "foodId": "06312",
+          "grams": 50
+        },
+        {
+          "name": "トマト",
+          "foodId": "06182",
+          "grams": 50
+        },
+        {
+          "name": "プロセスチーズ",
+          "foodId": "13040",
+          "grams": 25
+        },
+        {
+          "name": "トマトケチャップ",
+          "foodId": "17036",
+          "grams": 20
+        },
+        {
+          "name": "植物油",
+          "foodId": "14006",
+          "grams": 6
+        }
+      ]
+    },
+    {
+      "id": "tpl_roast_beef_don",
+      "name": "ローストビーフ丼",
+      "category": "eatingOut",
+      "servingLabel": "1杯",
+      "keywords": [
+        "ローストビーフ丼",
+        "ろーすとびーふどん",
+        "ローストビーフ"
+      ],
+      "ingredients": [
+        {
+          "name": "ごはん",
+          "foodId": "01088",
+          "grams": 220
+        },
+        {
+          "name": "牛もも赤身肉",
+          "foodId": "11021",
+          "grams": 100
+        },
+        {
+          "name": "鶏卵",
+          "foodId": "12004",
+          "grams": 50
+        },
+        {
+          "name": "焼き肉のたれ",
+          "foodId": "17113",
+          "grams": 25
+        },
+        {
+          "name": "マヨネーズ",
+          "foodId": "17042",
+          "grams": 10
+        }
+      ]
+    },
+    {
+      "id": "tpl_shoyu_ramen",
+      "name": "醤油ラーメン",
+      "category": "eatingOut",
+      "servingLabel": "1杯",
+      "keywords": [
+        "醤油ラーメン",
+        "しょうゆラーメン",
+        "しょうゆらーめん",
+        "中華そば",
+        "支那そば",
+        "ラーメン",
+        "らーめん"
+      ],
+      "ingredients": [
+        {
+          "name": "中華めん（ゆで）",
+          "foodId": "01048",
+          "grams": 230
+        },
+        {
+          "name": "ラーメンスープ（しょうゆ）",
+          "foodId": "17142",
+          "grams": 55
+        },
+        {
+          "name": "豚ばら（チャーシュー目安）",
+          "foodId": "11277",
+          "grams": 30
+        },
+        {
+          "name": "鶏卵（味玉）",
+          "foodId": "12004",
+          "grams": 25
+        },
+        {
+          "name": "根深ねぎ",
+          "foodId": "06226",
+          "grams": 15
+        },
+        {
+          "name": "焼きのり",
+          "foodId": "09004",
+          "grams": 2
+        }
+      ]
+    },
+    {
+      "id": "tpl_miso_ramen",
+      "name": "味噌ラーメン",
+      "category": "eatingOut",
+      "servingLabel": "1杯",
+      "keywords": [
+        "味噌ラーメン",
+        "みそラーメン",
+        "みそらーめん",
+        "札幌ラーメン"
+      ],
+      "ingredients": [
+        {
+          "name": "中華めん（ゆで）",
+          "foodId": "01048",
+          "grams": 230
+        },
+        {
+          "name": "ラーメンスープ（みそ）",
+          "foodId": "17143",
+          "grams": 65
+        },
+        {
+          "name": "豚ばら（チャーシュー目安）",
+          "foodId": "11277",
+          "grams": 30
+        },
+        {
+          "name": "もやし",
+          "foodId": "06291",
+          "grams": 60
+        },
+        {
+          "name": "スイートコーン",
+          "foodId": "06176",
+          "grams": 25
+        },
+        {
+          "name": "有塩バター",
+          "foodId": "14017",
+          "grams": 10
+        },
+        {
+          "name": "根深ねぎ",
+          "foodId": "06226",
+          "grams": 15
+        }
+      ]
+    },
+    {
+      "id": "tpl_tonkotsu_ramen",
+      "name": "豚骨ラーメン",
+      "category": "eatingOut",
+      "servingLabel": "1杯",
+      "keywords": [
+        "豚骨ラーメン",
+        "とんこつラーメン",
+        "とんこつらーめん",
+        "博多ラーメン",
+        "家系ラーメン",
+        "家系"
+      ],
+      "ingredients": [
+        {
+          "name": "中華めん（ゆで）",
+          "foodId": "01048",
+          "grams": 220
+        },
+        {
+          "name": "ラーメンスープ（しょうゆ）",
+          "foodId": "17142",
+          "grams": 55
+        },
+        {
+          "name": "ラード（スープ脂分）",
+          "foodId": "14016",
+          "grams": 16
+        },
+        {
+          "name": "豚ばら（チャーシュー目安）",
+          "foodId": "11277",
+          "grams": 35
+        },
+        {
+          "name": "鶏卵（味玉）",
+          "foodId": "12004",
+          "grams": 25
+        },
+        {
+          "name": "葉ねぎ",
+          "foodId": "06227",
+          "grams": 15
+        }
+      ]
+    },
+    {
+      "id": "tpl_tantanmen",
+      "name": "担々麺",
+      "category": "eatingOut",
+      "servingLabel": "1杯",
+      "keywords": [
+        "担々麺",
+        "たんたんめん",
+        "タンタンメン",
+        "担担麺",
+        "汁なし担々麺"
+      ],
+      "ingredients": [
+        {
+          "name": "中華めん（ゆで）",
+          "foodId": "01048",
+          "grams": 230
+        },
+        {
+          "name": "豚ひき肉",
+          "foodId": "11163",
+          "grams": 60
+        },
+        {
+          "name": "ねりごま",
+          "foodId": "05042",
+          "grams": 30
+        },
+        {
+          "name": "ラーメンスープ（しょうゆ）",
+          "foodId": "17142",
+          "grams": 45
+        },
+        {
+          "name": "ごま油（ラー油含む）",
+          "foodId": "14002",
+          "grams": 10
+        },
+        {
+          "name": "ほうれんそう",
+          "foodId": "06267",
+          "grams": 35
+        },
+        {
+          "name": "根深ねぎ",
+          "foodId": "06226",
+          "grams": 15
+        }
+      ]
+    },
+    {
+      "id": "tpl_tsukemen",
+      "name": "つけ麺",
+      "category": "eatingOut",
+      "servingLabel": "1人前",
+      "keywords": [
+        "つけ麺",
+        "つけめん",
+        "ツケメン",
+        "濃厚つけ麺"
+      ],
+      "ingredients": [
+        {
+          "name": "中華めん（ゆで）",
+          "foodId": "01048",
+          "grams": 320
+        },
+        {
+          "name": "ラーメンスープ（しょうゆ）",
+          "foodId": "17142",
+          "grams": 70
+        },
+        {
+          "name": "ラード（つけ汁脂分）",
+          "foodId": "14016",
+          "grams": 12
+        },
+        {
+          "name": "豚ばら（チャーシュー目安）",
+          "foodId": "11277",
+          "grams": 40
+        },
+        {
+          "name": "根深ねぎ",
+          "foodId": "06226",
+          "grams": 15
+        },
+        {
+          "name": "焼きのり",
+          "foodId": "09004",
+          "grams": 2
+        }
+      ]
+    },
+    {
+      "id": "tpl_hiyashi_chuka",
+      "name": "冷やし中華",
+      "category": "homeDish",
+      "servingLabel": "1人前",
+      "keywords": [
+        "冷やし中華",
+        "ひやしちゅうか",
+        "冷し中華",
+        "冷麺"
+      ],
+      "ingredients": [
+        {
+          "name": "中華めん（ゆで）",
+          "foodId": "01048",
+          "grams": 220
+        },
+        {
+          "name": "ロースハム",
+          "foodId": "11303",
+          "grams": 35
+        },
+        {
+          "name": "鶏卵（錦糸卵）",
+          "foodId": "12004",
+          "grams": 50
+        },
+        {
+          "name": "きゅうり",
+          "foodId": "06065",
+          "grams": 45
+        },
+        {
+          "name": "トマト",
+          "foodId": "06182",
+          "grams": 40
+        },
+        {
+          "name": "しょうゆ",
+          "foodId": "17007",
+          "grams": 20
+        },
+        {
+          "name": "穀物酢",
+          "foodId": "17015",
+          "grams": 20
+        },
+        {
+          "name": "砂糖",
+          "foodId": "03003",
+          "grams": 12
+        },
+        {
+          "name": "ごま油",
+          "foodId": "14002",
+          "grams": 6
+        }
+      ]
+    },
+    {
+      "id": "tpl_champon",
+      "name": "ちゃんぽん",
+      "category": "eatingOut",
+      "servingLabel": "1杯",
+      "keywords": [
+        "ちゃんぽん",
+        "チャンポン",
+        "長崎ちゃんぽん",
+        "野菜ちゃんぽん"
+      ],
+      "ingredients": [
+        {
+          "name": "中華めん（ゆで）",
+          "foodId": "01048",
+          "grams": 230
+        },
+        {
+          "name": "豚ばら肉",
+          "foodId": "11129",
+          "grams": 40
+        },
+        {
+          "name": "えび（ブラックタイガー）",
+          "foodId": "10329",
+          "grams": 30
+        },
+        {
+          "name": "あかいか",
+          "foodId": "10342",
+          "grams": 30
+        },
+        {
+          "name": "かまぼこ",
+          "foodId": "10379",
+          "grams": 25
+        },
+        {
+          "name": "キャベツ",
+          "foodId": "06061",
+          "grams": 80
+        },
+        {
+          "name": "もやし",
+          "foodId": "06291",
+          "grams": 60
+        },
+        {
+          "name": "にんじん",
+          "foodId": "06214",
+          "grams": 25
+        },
+        {
+          "name": "ラーメンスープ（しょうゆ）",
+          "foodId": "17142",
+          "grams": 45
+        },
+        {
+          "name": "植物油",
+          "foodId": "14006",
+          "grams": 8
+        }
+      ]
+    },
+    {
+      "id": "tpl_zaru_soba",
+      "name": "ざるそば",
+      "category": "eatingOut",
+      "servingLabel": "1人前",
+      "keywords": [
+        "ざるそば",
+        "ざる蕎麦",
+        "もりそば",
+        "もり蕎麦",
+        "せいろそば",
+        "そば",
+        "蕎麦"
+      ],
+      "ingredients": [
+        {
+          "name": "そば（ゆで）",
+          "foodId": "01128",
+          "grams": 240
+        },
+        {
+          "name": "めんつゆ（ストレート）",
+          "foodId": "17029",
+          "grams": 60
+        },
+        {
+          "name": "焼きのり",
+          "foodId": "09004",
+          "grams": 2
+        },
+        {
+          "name": "根深ねぎ",
+          "foodId": "06226",
+          "grams": 10
+        }
+      ]
+    },
+    {
+      "id": "tpl_tempura_soba",
+      "name": "天ぷらそば",
+      "category": "eatingOut",
+      "servingLabel": "1杯",
+      "keywords": [
+        "天ぷらそば",
+        "てんぷらそば",
+        "天そば",
+        "かき揚げそば",
+        "えび天そば"
+      ],
+      "ingredients": [
+        {
+          "name": "そば（ゆで）",
+          "foodId": "01128",
+          "grams": 230
+        },
+        {
+          "name": "えび（ブラックタイガー）",
+          "foodId": "10329",
+          "grams": 45
+        },
+        {
+          "name": "薄力粉（衣）",
+          "foodId": "01015",
+          "grams": 25
+        },
+        {
+          "name": "揚げ油（吸油分）",
+          "foodId": "14006",
+          "grams": 16
+        },
+        {
+          "name": "めんつゆ（ストレート）",
+          "foodId": "17029",
+          "grams": 80
+        },
+        {
+          "name": "根深ねぎ",
+          "foodId": "06226",
+          "grams": 15
+        }
+      ]
+    },
+    {
+      "id": "tpl_kitsune_udon",
+      "name": "きつねうどん",
+      "category": "eatingOut",
+      "servingLabel": "1杯",
+      "keywords": [
+        "きつねうどん",
+        "狐うどん",
+        "きつねそば",
+        "たぬきうどん"
+      ],
+      "ingredients": [
+        {
+          "name": "うどん（ゆで）",
+          "foodId": "01039",
+          "grams": 250
+        },
+        {
+          "name": "油揚げ（甘煮）",
+          "foodId": "04095",
+          "grams": 60
+        },
+        {
+          "name": "かまぼこ",
+          "foodId": "10379",
+          "grams": 20
+        },
+        {
+          "name": "めんつゆ（ストレート）",
+          "foodId": "17029",
+          "grams": 80
+        },
+        {
+          "name": "葉ねぎ",
+          "foodId": "06227",
+          "grams": 10
+        }
+      ]
+    },
+    {
+      "id": "tpl_tonkatsu",
+      "name": "とんかつ",
+      "category": "eatingOut",
+      "servingLabel": "1人前",
+      "keywords": [
+        "とんかつ",
+        "トンカツ",
+        "豚カツ",
+        "ロースカツ",
+        "ロースかつ",
+        "ヒレカツ",
+        "ひれかつ"
+      ],
+      "ingredients": [
+        {
+          "name": "豚ロース",
+          "foodId": "11123",
+          "grams": 120
+        },
+        {
+          "name": "パン粉（乾燥）",
+          "foodId": "01079",
+          "grams": 25
+        },
+        {
+          "name": "薄力粉",
+          "foodId": "01015",
+          "grams": 12
+        },
+        {
+          "name": "鶏卵",
+          "foodId": "12004",
+          "grams": 20
+        },
+        {
+          "name": "揚げ油（吸油分）",
+          "foodId": "14006",
+          "grams": 20
+        },
+        {
+          "name": "キャベツ",
+          "foodId": "06061",
+          "grams": 60
+        },
+        {
+          "name": "中濃ソース",
+          "foodId": "17002",
+          "grams": 20
+        }
+      ]
+    },
+    {
+      "id": "tpl_ebifry",
+      "name": "エビフライ（3本）",
+      "category": "eatingOut",
+      "servingLabel": "1人前",
+      "keywords": [
+        "エビフライ",
+        "えびふらい",
+        "海老フライ"
+      ],
+      "ingredients": [
+        {
+          "name": "えび（ブラックタイガー）",
+          "foodId": "10329",
+          "grams": 90
+        },
+        {
+          "name": "パン粉（乾燥）",
+          "foodId": "01079",
+          "grams": 25
+        },
+        {
+          "name": "薄力粉",
+          "foodId": "01015",
+          "grams": 12
+        },
+        {
+          "name": "鶏卵",
+          "foodId": "12004",
+          "grams": 20
+        },
+        {
+          "name": "揚げ油（吸油分）",
+          "foodId": "14006",
+          "grams": 18
+        },
+        {
+          "name": "マヨネーズ（タルタル目安）",
+          "foodId": "17042",
+          "grams": 20
+        },
+        {
+          "name": "キャベツ",
+          "foodId": "06061",
+          "grams": 50
+        }
+      ]
+    },
+    {
+      "id": "tpl_chicken_nanban",
+      "name": "チキン南蛮",
+      "category": "eatingOut",
+      "servingLabel": "1人前",
+      "keywords": [
+        "チキン南蛮",
+        "ちきんなんばん",
+        "鶏南蛮"
+      ],
+      "ingredients": [
+        {
+          "name": "鶏もも肉（皮つき）",
+          "foodId": "11221",
+          "grams": 140
+        },
+        {
+          "name": "薄力粉",
+          "foodId": "01015",
+          "grams": 15
+        },
+        {
+          "name": "鶏卵",
+          "foodId": "12004",
+          "grams": 35
+        },
+        {
+          "name": "揚げ油（吸油分）",
+          "foodId": "14006",
+          "grams": 18
+        },
+        {
+          "name": "マヨネーズ（タルタルソース）",
+          "foodId": "17042",
+          "grams": 30
+        },
+        {
+          "name": "しょうゆ",
+          "foodId": "17007",
+          "grams": 12
+        },
+        {
+          "name": "穀物酢",
+          "foodId": "17015",
+          "grams": 12
+        },
+        {
+          "name": "砂糖",
+          "foodId": "03003",
+          "grams": 10
+        }
+      ]
+    },
+    {
+      "id": "tpl_menchi_katsu",
+      "name": "メンチカツ",
+      "category": "homeDish",
+      "servingLabel": "1個",
+      "keywords": [
+        "メンチカツ",
+        "めんちかつ",
+        "ミンチカツ"
+      ],
+      "ingredients": [
+        {
+          "name": "牛ひき肉",
+          "foodId": "11089",
+          "grams": 50
+        },
+        {
+          "name": "豚ひき肉",
+          "foodId": "11163",
+          "grams": 40
+        },
+        {
+          "name": "たまねぎ",
+          "foodId": "06153",
+          "grams": 30
+        },
+        {
+          "name": "パン粉（乾燥）",
+          "foodId": "01079",
+          "grams": 20
+        },
+        {
+          "name": "薄力粉",
+          "foodId": "01015",
+          "grams": 8
+        },
+        {
+          "name": "鶏卵",
+          "foodId": "12004",
+          "grams": 15
+        },
+        {
+          "name": "揚げ油（吸油分）",
+          "foodId": "14006",
+          "grams": 15
+        }
+      ]
+    },
+    {
+      "id": "tpl_aji_fry",
+      "name": "アジフライ",
+      "category": "homeDish",
+      "servingLabel": "1枚",
+      "keywords": [
+        "アジフライ",
+        "あじふらい",
+        "鯵フライ",
+        "白身魚フライ"
+      ],
+      "ingredients": [
+        {
+          "name": "まあじ",
+          "foodId": "10003",
+          "grams": 90
+        },
+        {
+          "name": "パン粉（乾燥）",
+          "foodId": "01079",
+          "grams": 18
+        },
+        {
+          "name": "薄力粉",
+          "foodId": "01015",
+          "grams": 10
+        },
+        {
+          "name": "鶏卵",
+          "foodId": "12004",
+          "grams": 15
+        },
+        {
+          "name": "揚げ油（吸油分）",
+          "foodId": "14006",
+          "grams": 15
+        },
+        {
+          "name": "中濃ソース",
+          "foodId": "17002",
+          "grams": 15
+        }
+      ]
+    },
+    {
+      "id": "tpl_tempura_assort",
+      "name": "天ぷら盛り合わせ",
+      "category": "eatingOut",
+      "servingLabel": "1人前",
+      "keywords": [
+        "天ぷら",
+        "てんぷら",
+        "天婦羅",
+        "天ぷら盛り合わせ",
+        "かき揚げ"
+      ],
+      "ingredients": [
+        {
+          "name": "えび（ブラックタイガー）",
+          "foodId": "10329",
+          "grams": 60
+        },
+        {
+          "name": "あかいか",
+          "foodId": "10342",
+          "grams": 40
+        },
+        {
+          "name": "さつまいも",
+          "foodId": "02045",
+          "grams": 45
+        },
+        {
+          "name": "なす",
+          "foodId": "06191",
+          "grams": 40
+        },
+        {
+          "name": "かぼちゃ",
+          "foodId": "06046",
+          "grams": 40
+        },
+        {
+          "name": "薄力粉（衣）",
+          "foodId": "01015",
+          "grams": 35
+        },
+        {
+          "name": "揚げ油（吸油分）",
+          "foodId": "14006",
+          "grams": 25
+        }
+      ]
+    },
+    {
+      "id": "tpl_margherita_pizza",
+      "name": "マルゲリータピザ（1人前）",
+      "category": "eatingOut",
+      "servingLabel": "1人前",
+      "keywords": [
+        "マルゲリータ",
+        "ピザ",
+        "ぴざ",
+        "ピッツァ",
+        "マルゲリータピザ"
+      ],
+      "ingredients": [
+        {
+          "name": "ピザ生地",
+          "foodId": "01076",
+          "grams": 140
+        },
+        {
+          "name": "モッツァレラチーズ",
+          "foodId": "13056",
+          "grams": 70
+        },
+        {
+          "name": "トマトピューレー",
+          "foodId": "17034",
+          "grams": 60
+        },
+        {
+          "name": "オリーブ油",
+          "foodId": "14001",
+          "grams": 10
+        },
+        {
+          "name": "バジル",
+          "foodId": "06238",
+          "grams": 5
+        }
+      ]
+    },
+    {
+      "id": "tpl_doria",
+      "name": "ドリア",
+      "category": "eatingOut",
+      "servingLabel": "1人前",
+      "keywords": [
+        "ドリア",
+        "どりあ",
+        "ミラノ風ドリア",
+        "チキンドリア",
+        "シーフードドリア"
+      ],
+      "ingredients": [
+        {
+          "name": "ごはん",
+          "foodId": "01088",
+          "grams": 180
+        },
+        {
+          "name": "ホワイトソース",
+          "foodId": "17109",
+          "grams": 110
+        },
+        {
+          "name": "鶏もも肉",
+          "foodId": "11221",
+          "grams": 50
+        },
+        {
+          "name": "プロセスチーズ",
+          "foodId": "13040",
+          "grams": 35
+        },
+        {
+          "name": "有塩バター",
+          "foodId": "14017",
+          "grams": 10
+        },
+        {
+          "name": "たまねぎ",
+          "foodId": "06153",
+          "grams": 30
+        }
+      ]
+    },
+    {
+      "id": "tpl_macaroni_gratin",
+      "name": "マカロニグラタン",
+      "category": "homeDish",
+      "servingLabel": "1人前",
+      "keywords": [
+        "グラタン",
+        "ぐらたん",
+        "マカロニグラタン",
+        "チキングラタン",
+        "海老グラタン"
+      ],
+      "ingredients": [
+        {
+          "name": "マカロニ（ゆで）",
+          "foodId": "01064",
+          "grams": 120
+        },
+        {
+          "name": "ホワイトソース",
+          "foodId": "17109",
+          "grams": 120
+        },
+        {
+          "name": "鶏もも肉",
+          "foodId": "11221",
+          "grams": 60
+        },
+        {
+          "name": "たまねぎ",
+          "foodId": "06153",
+          "grams": 40
+        },
+        {
+          "name": "プロセスチーズ",
+          "foodId": "13040",
+          "grams": 35
+        },
+        {
+          "name": "有塩バター",
+          "foodId": "14017",
+          "grams": 10
+        }
+      ]
+    },
+    {
+      "id": "tpl_beef_stew",
+      "name": "ビーフシチュー",
+      "category": "homeDish",
+      "servingLabel": "1人前",
+      "keywords": [
+        "ビーフシチュー",
+        "びーふしちゅー",
+        "タンシチュー"
+      ],
+      "ingredients": [
+        {
+          "name": "牛ばら肉",
+          "foodId": "11046",
+          "grams": 90
+        },
+        {
+          "name": "じゃがいも",
+          "foodId": "02017",
+          "grams": 70
+        },
+        {
+          "name": "にんじん",
+          "foodId": "06214",
+          "grams": 40
+        },
+        {
+          "name": "たまねぎ",
+          "foodId": "06153",
+          "grams": 50
+        },
+        {
+          "name": "デミグラスソース",
+          "foodId": "17105",
+          "grams": 100
+        },
+        {
+          "name": "有塩バター",
+          "foodId": "14017",
+          "grams": 8
+        }
+      ]
+    },
+    {
+      "id": "tpl_hayashi_rice",
+      "name": "ハヤシライス",
+      "category": "homeDish",
+      "servingLabel": "1人前",
+      "keywords": [
+        "ハヤシライス",
+        "はやしらいす",
+        "ハッシュドビーフ"
+      ],
+      "ingredients": [
+        {
+          "name": "ごはん",
+          "foodId": "01088",
+          "grams": 220
+        },
+        {
+          "name": "牛ばら肉",
+          "foodId": "11046",
+          "grams": 70
+        },
+        {
+          "name": "たまねぎ",
+          "foodId": "06153",
+          "grams": 80
+        },
+        {
+          "name": "ぶなしめじ",
+          "foodId": "08016",
+          "grams": 30
+        },
+        {
+          "name": "ハヤシルウ",
+          "foodId": "17052",
+          "grams": 28
+        },
+        {
+          "name": "植物油",
+          "foodId": "14006",
+          "grams": 6
+        }
+      ]
+    },
+    {
+      "id": "tpl_hamburger",
+      "name": "ハンバーガー",
+      "category": "eatingOut",
+      "servingLabel": "1個",
+      "keywords": [
+        "ハンバーガー",
+        "はんばーがー",
+        "チーズバーガー",
+        "バーガー",
+        "グルメバーガー"
+      ],
+      "ingredients": [
+        {
+          "name": "バンズ",
+          "foodId": "01213",
+          "grams": 75
+        },
+        {
+          "name": "牛ひき肉（パティ）",
+          "foodId": "11089",
+          "grams": 90
+        },
+        {
+          "name": "プロセスチーズ",
+          "foodId": "13040",
+          "grams": 20
+        },
+        {
+          "name": "レタス",
+          "foodId": "06312",
+          "grams": 20
+        },
+        {
+          "name": "トマト",
+          "foodId": "06182",
+          "grams": 25
+        },
+        {
+          "name": "トマトケチャップ",
+          "foodId": "17036",
+          "grams": 15
+        },
+        {
+          "name": "マヨネーズ",
+          "foodId": "17042",
+          "grams": 10
+        }
+      ]
+    },
+    {
+      "id": "tpl_mix_sandwich",
+      "name": "ミックスサンドイッチ",
+      "category": "eatingOut",
+      "servingLabel": "1パック",
+      "keywords": [
+        "サンドイッチ",
+        "さんどいっち",
+        "ミックスサンド",
+        "たまごサンド",
+        "ハムサンド",
+        "BLTサンド"
+      ],
+      "ingredients": [
+        {
+          "name": "食パン（耳なし）",
+          "foodId": "01175",
+          "grams": 90
+        },
+        {
+          "name": "鶏卵",
+          "foodId": "12004",
+          "grams": 50
+        },
+        {
+          "name": "ロースハム",
+          "foodId": "11303",
+          "grams": 25
+        },
+        {
+          "name": "レタス",
+          "foodId": "06312",
+          "grams": 20
+        },
+        {
+          "name": "きゅうり",
+          "foodId": "06065",
+          "grams": 15
+        },
+        {
+          "name": "マヨネーズ",
+          "foodId": "17042",
+          "grams": 18
+        },
+        {
+          "name": "有塩バター",
+          "foodId": "14017",
+          "grams": 5
+        }
+      ]
+    },
+    {
+      "id": "tpl_french_toast",
+      "name": "フレンチトースト",
+      "category": "homeDish",
+      "servingLabel": "1人前",
+      "keywords": [
+        "フレンチトースト",
+        "ふれんちとーすと"
+      ],
+      "ingredients": [
+        {
+          "name": "食パン",
+          "foodId": "01026",
+          "grams": 90
+        },
+        {
+          "name": "鶏卵",
+          "foodId": "12004",
+          "grams": 50
+        },
+        {
+          "name": "普通牛乳",
+          "foodId": "13003",
+          "grams": 80
+        },
+        {
+          "name": "砂糖",
+          "foodId": "03003",
+          "grams": 15
+        },
+        {
+          "name": "有塩バター",
+          "foodId": "14017",
+          "grams": 12
+        }
+      ]
+    },
+    {
+      "id": "tpl_pancake",
+      "name": "パンケーキ（2枚）",
+      "category": "eatingOut",
+      "servingLabel": "1人前",
+      "keywords": [
+        "パンケーキ",
+        "ぱんけーき",
+        "ホットケーキ",
+        "ほっとけーき"
+      ],
+      "ingredients": [
+        {
+          "name": "ホットケーキ",
+          "foodId": "15083",
+          "grams": 150
+        },
+        {
+          "name": "有塩バター",
+          "foodId": "14017",
+          "grams": 12
+        },
+        {
+          "name": "ホイップクリーム",
+          "foodId": "13017",
+          "grams": 25
+        },
+        {
+          "name": "砂糖（シロップ目安）",
+          "foodId": "03003",
+          "grams": 15
+        }
+      ]
+    },
+    {
+      "id": "tpl_okonomiyaki",
+      "name": "お好み焼き（豚玉）",
+      "category": "homeDish",
+      "servingLabel": "1枚",
+      "keywords": [
+        "お好み焼き",
+        "おこのみやき",
+        "豚玉",
+        "広島焼き",
+        "モダン焼き"
+      ],
+      "ingredients": [
+        {
+          "name": "薄力粉",
+          "foodId": "01015",
+          "grams": 60
+        },
+        {
+          "name": "キャベツ",
+          "foodId": "06061",
+          "grams": 130
+        },
+        {
+          "name": "豚ばら肉",
+          "foodId": "11129",
+          "grams": 50
+        },
+        {
+          "name": "鶏卵",
+          "foodId": "12004",
+          "grams": 50
+        },
+        {
+          "name": "お好み焼きソース",
+          "foodId": "17085",
+          "grams": 30
+        },
+        {
+          "name": "マヨネーズ",
+          "foodId": "17042",
+          "grams": 15
+        },
+        {
+          "name": "植物油",
+          "foodId": "14006",
+          "grams": 8
+        },
+        {
+          "name": "かつお節",
+          "foodId": "10091",
+          "grams": 2
+        }
+      ]
+    },
+    {
+      "id": "tpl_takoyaki",
+      "name": "たこ焼き（8個）",
+      "category": "eatingOut",
+      "servingLabel": "1舟",
+      "keywords": [
+        "たこ焼き",
+        "たこやき",
+        "タコ焼き",
+        "タコヤキ"
+      ],
+      "ingredients": [
+        {
+          "name": "薄力粉",
+          "foodId": "01015",
+          "grams": 65
+        },
+        {
+          "name": "まだこ（ゆで）",
+          "foodId": "10362",
+          "grams": 45
+        },
+        {
+          "name": "鶏卵",
+          "foodId": "12004",
+          "grams": 30
+        },
+        {
+          "name": "葉ねぎ",
+          "foodId": "06227",
+          "grams": 15
+        },
+        {
+          "name": "植物油",
+          "foodId": "14006",
+          "grams": 12
+        },
+        {
+          "name": "お好み焼きソース",
+          "foodId": "17085",
+          "grams": 25
+        },
+        {
+          "name": "マヨネーズ",
+          "foodId": "17042",
+          "grams": 15
+        }
+      ]
+    },
+    {
+      "id": "tpl_subuta",
+      "name": "酢豚",
+      "category": "eatingOut",
+      "servingLabel": "1人前",
+      "keywords": [
+        "酢豚",
+        "すぶた",
+        "黒酢酢豚"
+      ],
+      "ingredients": [
+        {
+          "name": "豚ロース",
+          "foodId": "11123",
+          "grams": 100
+        },
+        {
+          "name": "じゃがいもでん粉（片栗粉）",
+          "foodId": "02034",
+          "grams": 12
+        },
+        {
+          "name": "揚げ油（吸油分）",
+          "foodId": "14006",
+          "grams": 14
+        },
+        {
+          "name": "たまねぎ",
+          "foodId": "06153",
+          "grams": 50
+        },
+        {
+          "name": "ピーマン",
+          "foodId": "06245",
+          "grams": 35
+        },
+        {
+          "name": "にんじん",
+          "foodId": "06214",
+          "grams": 35
+        },
+        {
+          "name": "トマトケチャップ",
+          "foodId": "17036",
+          "grams": 20
+        },
+        {
+          "name": "穀物酢",
+          "foodId": "17015",
+          "grams": 15
+        },
+        {
+          "name": "砂糖",
+          "foodId": "03003",
+          "grams": 12
+        },
+        {
+          "name": "しょうゆ",
+          "foodId": "17007",
+          "grams": 10
+        }
+      ]
+    },
+    {
+      "id": "tpl_hoikoro",
+      "name": "回鍋肉（ホイコーロー）",
+      "category": "homeDish",
+      "servingLabel": "1人前",
+      "keywords": [
+        "回鍋肉",
+        "ホイコーロー",
+        "ほいこーろー"
+      ],
+      "ingredients": [
+        {
+          "name": "豚ばら肉",
+          "foodId": "11129",
+          "grams": 90
+        },
+        {
+          "name": "キャベツ",
+          "foodId": "06061",
+          "grams": 120
+        },
+        {
+          "name": "ピーマン",
+          "foodId": "06245",
+          "grams": 40
+        },
+        {
+          "name": "根深ねぎ",
+          "foodId": "06226",
+          "grams": 20
+        },
+        {
+          "name": "米みそ（甜麺醤目安）",
+          "foodId": "17045",
+          "grams": 18
+        },
+        {
+          "name": "砂糖",
+          "foodId": "03003",
+          "grams": 6
+        },
+        {
+          "name": "ごま油",
+          "foodId": "14002",
+          "grams": 8
+        }
+      ]
+    },
+    {
+      "id": "tpl_chinjao_rosu",
+      "name": "青椒肉絲（チンジャオロース）",
+      "category": "homeDish",
+      "servingLabel": "1人前",
+      "keywords": [
+        "青椒肉絲",
+        "チンジャオロース",
+        "ちんじゃおろーす"
+      ],
+      "ingredients": [
+        {
+          "name": "牛もも赤身肉",
+          "foodId": "11021",
+          "grams": 90
+        },
+        {
+          "name": "ピーマン",
+          "foodId": "06245",
+          "grams": 80
+        },
+        {
+          "name": "たけのこ水煮",
+          "foodId": "06151",
+          "grams": 60
+        },
+        {
+          "name": "じゃがいもでん粉（片栗粉）",
+          "foodId": "02034",
+          "grams": 6
+        },
+        {
+          "name": "オイスターソース",
+          "foodId": "17031",
+          "grams": 18
+        },
+        {
+          "name": "しょうゆ",
+          "foodId": "17007",
+          "grams": 8
+        },
+        {
+          "name": "ごま油",
+          "foodId": "14002",
+          "grams": 10
+        }
+      ]
+    }
+  ],
+  "fallbacks": [
+    {
+      "id": "fb_donburi",
+      "typeLabel": "丼もの",
+      "category": "eatingOut",
+      "servingLabel": "1杯",
+      "keywords": [
+        "丼",
+        "どんぶり",
+        "どん",
+        "重",
+        "ライスボウル",
+        "ボウル",
+        "ライス"
+      ],
+      "ingredients": [
+        {
+          "name": "ごはん（主食目安）",
+          "foodId": "01088",
+          "grams": 240
+        },
+        {
+          "name": "豚ロース（具材目安）",
+          "foodId": "11123",
+          "grams": 95
+        },
+        {
+          "name": "たまねぎ（野菜目安）",
+          "foodId": "06153",
+          "grams": 50
+        },
+        {
+          "name": "しょうゆ",
+          "foodId": "17007",
+          "grams": 15
+        },
+        {
+          "name": "砂糖",
+          "foodId": "03003",
+          "grams": 8
+        }
+      ]
+    },
+    {
+      "id": "fb_pasta",
+      "typeLabel": "パスタ",
+      "category": "eatingOut",
+      "servingLabel": "1人前",
+      "keywords": [
+        "パスタ",
+        "ぱすた",
+        "スパゲッティ",
+        "スパゲティ",
+        "ペンネ",
+        "フェットチーネ",
+        "ニョッキ"
+      ],
+      "ingredients": [
+        {
+          "name": "スパゲッティ（ゆで）",
+          "foodId": "01064",
+          "grams": 240
+        },
+        {
+          "name": "ベーコン（具材目安）",
+          "foodId": "11315",
+          "grams": 35
+        },
+        {
+          "name": "トマトピューレー（ソース目安）",
+          "foodId": "17034",
+          "grams": 70
+        },
+        {
+          "name": "オリーブ油",
+          "foodId": "14001",
+          "grams": 15
+        },
+        {
+          "name": "パルメザンチーズ",
+          "foodId": "13038",
+          "grams": 10
+        }
+      ]
+    },
+    {
+      "id": "fb_noodle",
+      "typeLabel": "麺類",
+      "category": "eatingOut",
+      "servingLabel": "1杯",
+      "keywords": [
+        "麺",
+        "めん",
+        "メン",
+        "ラーメン",
+        "らーめん",
+        "うどん",
+        "そば",
+        "蕎麦",
+        "そうめん",
+        "フォー",
+        "ビーフン",
+        "タンメン",
+        "焼きそば",
+        "焼そば"
+      ],
+      "ingredients": [
+        {
+          "name": "中華めん（ゆで）",
+          "foodId": "01048",
+          "grams": 230
+        },
+        {
+          "name": "豚もも肉（具材目安）",
+          "foodId": "11130",
+          "grams": 50
+        },
+        {
+          "name": "もやし（野菜目安）",
+          "foodId": "06291",
+          "grams": 60
+        },
+        {
+          "name": "ラーメンスープ（しょうゆ）",
+          "foodId": "17142",
+          "grams": 50
+        }
+      ]
+    },
+    {
+      "id": "fb_nabe",
+      "typeLabel": "鍋料理",
+      "category": "homeDish",
+      "servingLabel": "1人前",
+      "keywords": [
+        "鍋",
+        "なべ",
+        "ナベ",
+        "しゃぶ",
+        "チゲ",
+        "ちげ",
+        "すき焼き",
+        "水炊き",
+        "ポトフ",
+        "おでん"
+      ],
+      "ingredients": [
+        {
+          "name": "豚ロース（肉・魚目安）",
+          "foodId": "11123",
+          "grams": 90
+        },
+        {
+          "name": "木綿豆腐",
+          "foodId": "04032",
+          "grams": 100
+        },
+        {
+          "name": "はくさい",
+          "foodId": "06233",
+          "grams": 120
+        },
+        {
+          "name": "根深ねぎ",
+          "foodId": "06226",
+          "grams": 40
+        },
+        {
+          "name": "ぶなしめじ",
+          "foodId": "08016",
+          "grams": 40
+        },
+        {
+          "name": "めんつゆ（2倍濃縮）",
+          "foodId": "17141",
+          "grams": 30
+        }
+      ]
+    },
+    {
+      "id": "fb_fried",
+      "typeLabel": "揚げ物",
+      "category": "eatingOut",
+      "servingLabel": "1人前",
+      "keywords": [
+        "揚げ",
+        "あげ",
+        "フライ",
+        "カツ",
+        "かつ",
+        "天ぷら",
+        "天婦羅",
+        "コロッケ",
+        "唐揚",
+        "から揚",
+        "唐あげ",
+        "からあげ",
+        "竜田",
+        "春巻",
+        "ナゲット",
+        "フリット"
+      ],
+      "ingredients": [
+        {
+          "name": "鶏もも肉（主材目安）",
+          "foodId": "11221",
+          "grams": 110
+        },
+        {
+          "name": "パン粉（衣目安）",
+          "foodId": "01079",
+          "grams": 22
+        },
+        {
+          "name": "薄力粉",
+          "foodId": "01015",
+          "grams": 10
+        },
+        {
+          "name": "揚げ油（吸油分）",
+          "foodId": "14006",
+          "grams": 18
+        }
+      ]
+    },
+    {
+      "id": "fb_sushi",
+      "typeLabel": "寿司・海鮮",
+      "category": "eatingOut",
+      "servingLabel": "1人前",
+      "keywords": [
+        "寿司",
+        "すし",
+        "スシ",
+        "鮨",
+        "鮓",
+        "巻き",
+        "にぎり",
+        "握り",
+        "ちらし",
+        "刺身",
+        "さしみ",
+        "カルパッチョ",
+        "ポキ"
+      ],
+      "ingredients": [
+        {
+          "name": "ごはん（シャリ目安）",
+          "foodId": "01088",
+          "grams": 170
+        },
+        {
+          "name": "すし酢",
+          "foodId": "17102",
+          "grams": 20
+        },
+        {
+          "name": "まぐろ赤身（ネタ目安）",
+          "foodId": "10425",
+          "grams": 60
+        },
+        {
+          "name": "サーモン（ネタ目安）",
+          "foodId": "10144",
+          "grams": 50
+        }
+      ]
+    },
+    {
+      "id": "fb_curry",
+      "typeLabel": "カレー・シチュー",
+      "category": "homeDish",
+      "servingLabel": "1人前",
+      "keywords": [
+        "カレー",
+        "かれー",
+        "シチュー",
+        "しちゅー",
+        "ハヤシ",
+        "キーマ",
+        "ドライカレー"
+      ],
+      "ingredients": [
+        {
+          "name": "ごはん",
+          "foodId": "01088",
+          "grams": 220
+        },
+        {
+          "name": "鶏もも肉（具材目安）",
+          "foodId": "11221",
+          "grams": 70
+        },
+        {
+          "name": "たまねぎ",
+          "foodId": "06153",
+          "grams": 60
+        },
+        {
+          "name": "にんじん",
+          "foodId": "06214",
+          "grams": 30
+        },
+        {
+          "name": "じゃがいも",
+          "foodId": "02017",
+          "grams": 50
+        },
+        {
+          "name": "カレールウ",
+          "foodId": "17051",
+          "grams": 25
+        }
+      ]
+    },
+    {
+      "id": "fb_stir_fry",
+      "typeLabel": "炒め物・中華",
+      "category": "homeDish",
+      "servingLabel": "1人前",
+      "keywords": [
+        "炒め",
+        "いため",
+        "チャーハン",
+        "炒飯",
+        "焼めし",
+        "中華",
+        "麻婆",
+        "マーボー",
+        "あんかけ",
+        "餡かけ",
+        "チリ",
+        "エビチリ",
+        "油淋鶏"
+      ],
+      "ingredients": [
+        {
+          "name": "豚もも肉（主材目安）",
+          "foodId": "11130",
+          "grams": 85
+        },
+        {
+          "name": "キャベツ（野菜目安）",
+          "foodId": "06061",
+          "grams": 100
+        },
+        {
+          "name": "ピーマン",
+          "foodId": "06245",
+          "grams": 40
+        },
+        {
+          "name": "オイスターソース",
+          "foodId": "17031",
+          "grams": 15
+        },
+        {
+          "name": "ごま油",
+          "foodId": "14002",
+          "grams": 10
+        }
+      ]
+    },
+    {
+      "id": "fb_bread",
+      "typeLabel": "パン・サンド・ピザ",
+      "category": "eatingOut",
+      "servingLabel": "1個",
+      "keywords": [
+        "パン",
+        "ぱん",
+        "サンド",
+        "バーガー",
+        "ピザ",
+        "トースト",
+        "ドッグ",
+        "ベーグル",
+        "ブリトー",
+        "タコス",
+        "フォカッチャ"
+      ],
+      "ingredients": [
+        {
+          "name": "食パン（パン目安）",
+          "foodId": "01026",
+          "grams": 90
+        },
+        {
+          "name": "ロースハム（具材目安）",
+          "foodId": "11303",
+          "grams": 35
+        },
+        {
+          "name": "プロセスチーズ",
+          "foodId": "13040",
+          "grams": 20
+        },
+        {
+          "name": "レタス",
+          "foodId": "06312",
+          "grams": 25
+        },
+        {
+          "name": "マヨネーズ",
+          "foodId": "17042",
+          "grams": 12
+        }
+      ]
+    },
+    {
+      "id": "fb_salad",
+      "typeLabel": "サラダ・副菜",
+      "category": "homeDish",
+      "servingLabel": "1皿",
+      "keywords": [
+        "サラダ",
+        "さらだ",
+        "マリネ",
+        "和え",
+        "あえ",
+        "おひたし",
+        "ナムル",
+        "ピクルス",
+        "冷菜"
+      ],
+      "ingredients": [
+        {
+          "name": "レタス",
+          "foodId": "06312",
+          "grams": 70
+        },
+        {
+          "name": "トマト",
+          "foodId": "06182",
+          "grams": 40
+        },
+        {
+          "name": "きゅうり",
+          "foodId": "06065",
+          "grams": 30
+        },
+        {
+          "name": "ごまドレッシング",
+          "foodId": "17117",
+          "grams": 20
+        }
+      ]
+    },
+    {
+      "id": "fb_soup",
+      "typeLabel": "汁物・スープ",
+      "category": "homeDish",
+      "servingLabel": "1杯",
+      "keywords": [
+        "汁",
+        "しる",
+        "スープ",
+        "すーぷ",
+        "ポタージュ",
+        "チャウダー",
+        "ミネストローネ",
+        "吸い物",
+        "みそ汁",
+        "味噌汁"
+      ],
+      "ingredients": [
+        {
+          "name": "木綿豆腐（具材目安）",
+          "foodId": "04032",
+          "grams": 50
+        },
+        {
+          "name": "たまねぎ（野菜目安）",
+          "foodId": "06153",
+          "grams": 40
+        },
+        {
+          "name": "にんじん",
+          "foodId": "06214",
+          "grams": 25
+        },
+        {
+          "name": "米みそ（調味料目安）",
+          "foodId": "17045",
+          "grams": 15
+        }
+      ]
+    },
+    {
+      "id": "fb_meat",
+      "typeLabel": "肉料理（主菜）",
+      "category": "eatingOut",
+      "servingLabel": "1人前",
+      "keywords": [
+        "ステーキ",
+        "ハンバーグ",
+        "焼肉",
+        "焼き肉",
+        "ロースト",
+        "グリル",
+        "ソテー",
+        "照り焼き",
+        "テリヤキ",
+        "焼き鳥",
+        "やきとり",
+        "チキン",
+        "鶏",
+        "豚",
+        "牛",
+        "肉"
+      ],
+      "ingredients": [
+        {
+          "name": "鶏もも肉（主材目安）",
+          "foodId": "11221",
+          "grams": 140
+        },
+        {
+          "name": "植物油",
+          "foodId": "14006",
+          "grams": 8
+        },
+        {
+          "name": "焼き肉のたれ",
+          "foodId": "17113",
+          "grams": 20
+        },
+        {
+          "name": "キャベツ（付け合わせ）",
+          "foodId": "06061",
+          "grams": 50
+        }
+      ]
+    },
+    {
+      "id": "fb_fish",
+      "typeLabel": "魚料理（主菜）",
+      "category": "homeDish",
+      "servingLabel": "1人前",
+      "keywords": [
+        "魚",
+        "さかな",
+        "塩焼き",
+        "煮付け",
+        "ムニエル",
+        "焼き魚",
+        "干物",
+        "サバ",
+        "鯖",
+        "鮭",
+        "しゃけ",
+        "サーモン",
+        "マグロ",
+        "アジ",
+        "ブリ",
+        "タイ",
+        "サンマ"
+      ],
+      "ingredients": [
+        {
+          "name": "しろさけ（主材目安）",
+          "foodId": "10134",
+          "grams": 110
+        },
+        {
+          "name": "植物油",
+          "foodId": "14006",
+          "grams": 6
+        },
+        {
+          "name": "しょうゆ",
+          "foodId": "17007",
+          "grams": 10
+        },
+        {
+          "name": "だいこん（付け合わせ）",
+          "foodId": "06134",
+          "grams": 40
+        }
+      ]
+    },
+    {
+      "id": "fb_dessert",
+      "typeLabel": "スイーツ・デザート",
+      "category": "product",
+      "servingLabel": "1個",
+      "keywords": [
+        "ケーキ",
+        "パフェ",
+        "プリン",
+        "アイス",
+        "タルト",
+        "ドーナツ",
+        "クッキー",
+        "シュー",
+        "クレープ",
+        "チョコ",
+        "団子",
+        "まんじゅう",
+        "大福",
+        "デザート",
+        "スイーツ",
+        "ティラミス",
+        "モンブラン"
+      ],
+      "ingredients": [
+        {
+          "name": "ショートケーキ（スイーツ目安）",
+          "foodId": "15170",
+          "grams": 100
+        }
+      ]
+    },
+    {
+      "id": "fb_general",
+      "typeLabel": "一般的な1人前料理",
+      "category": "homeDish",
+      "servingLabel": "1人前",
+      "keywords": [],
+      "ingredients": [
+        {
+          "name": "ごはん（主食目安）",
+          "foodId": "01088",
+          "grams": 150
+        },
+        {
+          "name": "鶏もも肉（主菜目安）",
+          "foodId": "11221",
+          "grams": 90
+        },
+        {
+          "name": "キャベツ（副菜目安）",
+          "foodId": "06061",
+          "grams": 70
+        },
+        {
+          "name": "植物油（調理油目安）",
+          "foodId": "14006",
+          "grams": 8
+        },
+        {
+          "name": "しょうゆ（調味料目安）",
+          "foodId": "17007",
+          "grams": 12
+        }
+      ]
+    }
+  ]
+}
