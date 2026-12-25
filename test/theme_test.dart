@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,9 +8,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:fitmeal_ai/core/theme.dart';
 import 'package:fitmeal_ai/main.dart';
+import 'package:fitmeal_ai/models/meal.dart';
+import 'package:fitmeal_ai/models/workout.dart';
 import 'package:fitmeal_ai/screens/home/home_screen.dart';
 import 'package:fitmeal_ai/screens/main_screen.dart';
+import 'package:fitmeal_ai/screens/meal/add_meal_screen.dart';
 import 'package:fitmeal_ai/screens/meal/meal_screen.dart';
+import 'package:fitmeal_ai/screens/workout/add_workout_screen.dart';
+import 'package:fitmeal_ai/services/food_database.dart';
+import 'package:fitmeal_ai/services/unit_preset_database.dart';
 
 void main() {
   setUpAll(() {
@@ -150,6 +158,17 @@ void main() {
         boldFamily,
       );
       expect(theme.chipTheme.labelStyle?.fontFamily, semiBoldFamily);
+      expect(theme.chipTheme.labelStyle?.color, theme.colorScheme.onSurface);
+      expect(
+        theme.chipTheme.secondaryLabelStyle?.color,
+        theme.colorScheme.onPrimaryContainer,
+      );
+      expect(
+        theme.chipTheme.checkmarkColor,
+        theme.colorScheme.onPrimaryContainer,
+      );
+      expect(theme.chipTheme.labelStyle?.color, isNot(Colors.white));
+      expect(theme.chipTheme.secondaryLabelStyle?.color, isNot(Colors.white));
 
       // 栄養・経験値バーの5色は互いに重複しない
       final fixedColors = {
@@ -269,6 +288,147 @@ void main() {
         Theme.of(mainContext).textTheme.titleLarge?.fontFamily,
         GoogleFonts.notoSansJp(fontWeight: FontWeight.bold).fontFamily,
       );
+    });
+
+    testWidgets('食事追加画面の全チップで未選択・選択時ともに視認できる文字色が適用される', (
+      WidgetTester tester,
+    ) async {
+      final foodDb = FoodDatabase.parse(
+        File('assets/foods.json').readAsStringSync(),
+      );
+      final unitDb = UnitPresetDatabase.parse(
+        File('assets/units.json').readAsStringSync(),
+      );
+      final theme = AppTheme.lightTheme;
+
+      final recentMeals = [
+        Meal(
+          mealType: MealType.lunch,
+          foodName: '鶏むね肉',
+          quantity: 150,
+          foodId: '11220',
+          date: DateTime(2026, 4, 15, 12, 0),
+          caloriesPer100g: 105,
+          proteinPer100g: 23.3,
+          fatPer100g: 1.9,
+          carbsPer100g: 0.1,
+        ),
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: AddMealScreen(
+            foodDatabase: foodDb,
+            unitPresetDatabase: unitDb,
+            initialMealType: MealType.breakfast,
+            recentMeals: recentMeals,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 食事区分チップ（選択中: 朝食 / 未選択: 昼食）
+      final selectedMealTypeStyle = DefaultTextStyle.of(
+        tester.element(find.text('🍳 朝食')),
+      ).style;
+      expect(selectedMealTypeStyle.color, theme.colorScheme.onPrimaryContainer);
+
+      final unselectedMealTypeStyle = DefaultTextStyle.of(
+        tester.element(find.text('🍱 昼食')),
+      ).style;
+      expect(unselectedMealTypeStyle.color, theme.colorScheme.onSurface);
+
+      // 最近の記録チップ（ActionChip）
+      final recentChipStyle = DefaultTextStyle.of(
+        tester.element(find.text('鶏むね肉')),
+      ).style;
+      expect(recentChipStyle.color, theme.colorScheme.onSurface);
+
+      // よく使う食品チップ（ActionChip）
+      final presetChipStyle = DefaultTextStyle.of(
+        tester.element(find.text('ごはん')),
+      ).style;
+      expect(presetChipStyle.color, theme.colorScheme.onSurface);
+
+      // 食品選択後の単位・量感チップ（ChoiceChip 選択/未選択）
+      await tester.tap(find.widgetWithText(ActionChip, 'ごはん'));
+      await tester.pumpAndSettle();
+
+      final selectedUnitStyle = DefaultTextStyle.of(
+        tester.element(find.text('1杯 (150g)')),
+      ).style;
+      expect(selectedUnitStyle.color, theme.colorScheme.onPrimaryContainer);
+
+      final selectedAmountStyle = DefaultTextStyle.of(
+        tester.element(find.text('ふつう')),
+      ).style;
+      expect(selectedAmountStyle.color, theme.colorScheme.onPrimaryContainer);
+
+      final unselectedAmountStyle = DefaultTextStyle.of(
+        tester.element(find.text('多め')),
+      ).style;
+      expect(unselectedAmountStyle.color, theme.colorScheme.onSurface);
+    });
+
+    testWidgets('筋トレ追加画面の全チップで未選択・選択時ともに視認できる文字色が適用される', (
+      WidgetTester tester,
+    ) async {
+      final theme = AppTheme.lightTheme;
+      final history = [
+        Workout(
+          exerciseName: 'スクワット',
+          weight: 80,
+          reps: 8,
+          sets: 3,
+          rir: 2,
+          date: DateTime(2026, 4, 15, 18, 0),
+        ),
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: AddWorkoutScreen(workoutHistory: history),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 最近やった種目（ActionChip）
+      final recentWorkoutStyle = DefaultTextStyle.of(
+        tester.element(find.text('スクワット')),
+      ).style;
+      expect(recentWorkoutStyle.color, theme.colorScheme.onSurface);
+
+      // 部位チップ（選択中: 胸 / 未選択: 背中）
+      final selectedPartStyle = DefaultTextStyle.of(
+        tester.element(find.text('胸')),
+      ).style;
+      expect(selectedPartStyle.color, theme.colorScheme.onPrimaryContainer);
+
+      final unselectedPartStyle = DefaultTextStyle.of(
+        tester.element(find.text('背中')),
+      ).style;
+      expect(unselectedPartStyle.color, theme.colorScheme.onSurface);
+
+      // 種目プリセットチップ（未選択: ベンチプレス → タップして選択状態に）
+      final unselectedPresetStyle = DefaultTextStyle.of(
+        tester.element(find.text('ベンチプレス')),
+      ).style;
+      expect(unselectedPresetStyle.color, theme.colorScheme.onSurface);
+
+      await tester.tap(find.widgetWithText(ChoiceChip, 'ベンチプレス'));
+      await tester.pumpAndSettle();
+
+      final selectedPresetStyle = DefaultTextStyle.of(
+        tester.element(
+          find.descendant(
+            of: find.widgetWithText(ChoiceChip, 'ベンチプレス'),
+            matching: find.text('ベンチプレス'),
+          ),
+        ),
+      ).style;
+      expect(selectedPresetStyle.color, theme.colorScheme.onPrimaryContainer);
     });
   });
 }
