@@ -117,6 +117,34 @@ class Meal {
     return carbsPer100g * quantity / 100;
   }
 
+  /// 一部の項目（量・食事区分・日付など）だけを差し替えた新しい Meal を返す。
+  /// 100gあたりの栄養素や foodId は変更指定がなければそのまま維持する。
+  Meal copyWith({
+    MealType? mealType,
+    String? foodName,
+    double? quantity,
+    String? foodId,
+    DateTime? date,
+    double? caloriesPer100g,
+    double? proteinPer100g,
+    double? fatPer100g,
+    double? carbsPer100g,
+  }) {
+    final resolvedType = mealType ?? this.mealType;
+    return Meal(
+      type: resolvedType.label,
+      mealType: resolvedType,
+      foodName: foodName ?? this.foodName,
+      quantity: quantity ?? this.quantity,
+      foodId: foodId ?? this.foodId,
+      date: date ?? this.date,
+      caloriesPer100g: caloriesPer100g ?? this.caloriesPer100g,
+      proteinPer100g: proteinPer100g ?? this.proteinPer100g,
+      fatPer100g: fatPer100g ?? this.fatPer100g,
+      carbsPer100g: carbsPer100g ?? this.carbsPer100g,
+    );
+  }
+
   Map<String, dynamic> toMap() {
     final resolvedType = mealType;
     return {
@@ -174,6 +202,42 @@ DateTime dateOnly(DateTime date) {
 /// 指定した日付に一致する食事記録だけを絞り込んで返す。
 List<Meal> filterMealsByDate(List<Meal> meals, DateTime targetDate) {
   return meals.where((meal) => isSameDate(meal.date, targetDate)).toList();
+}
+
+/// 元の記録時刻（時・分・秒）を保持したまま、年月日だけを [targetDate] へ変更する純粋関数。
+DateTime updateMealDatePreservingTime(DateTime original, DateTime targetDate) {
+  return DateTime(
+    targetDate.year,
+    targetDate.month,
+    targetDate.day,
+    original.hour,
+    original.minute,
+    original.second,
+    original.millisecond,
+    original.microsecond,
+  );
+}
+
+/// 指定インデックスの食事記録を差し替えた新しいリストを返す純粋関数（元のリストは変更しない）。
+/// 範囲外インデックスの場合は元と同じ内容のコピーを返す。
+List<Meal> replaceMealAt(List<Meal> meals, int index, Meal updated) {
+  final next = List<Meal>.from(meals);
+  if (index < 0 || index >= next.length) {
+    return next;
+  }
+  next[index] = updated;
+  return next;
+}
+
+/// 指定インデックスの食事記録を取り除いた新しいリストを返す純粋関数（元のリストは変更しない）。
+/// 範囲外インデックスの場合は元と同じ内容のコピーを返す。
+List<Meal> removeMealAt(List<Meal> meals, int index) {
+  final next = List<Meal>.from(meals);
+  if (index < 0 || index >= next.length) {
+    return next;
+  }
+  next.removeAt(index);
+  return next;
 }
 
 /// 直近の記録から食品名で重複を除いた一覧を最大 [limit] 件返す純粋関数。

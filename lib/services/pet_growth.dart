@@ -146,11 +146,17 @@ PetState applyMeal(PetState state, Meal meal) {
 /// 筋トレ1種目分の成長（経験値・レベルアップ・筋肉パラメータ・連続記録日数）を反映した
 /// 新しい [PetState] を返す純粋関数。
 ///
+/// - 予定（planned）のままでは経験値・パラメータ・連続記録を更新しない
 /// - 記録自体に基礎経験値（[baseWorkoutExp]）と基礎筋肉値（[baseWorkoutMuscleGain]）を付与
 /// - 総ボリューム（重量 × 回数 × セット数）に応じてボーナス経験値と筋肉パラメータを追加
 /// - 連続記録日数は食事と共通で更新（筋トレだけの日も記録日として数える）
 /// - stamina / balance は変更しない
 PetState applyWorkout(PetState state, Workout workout) {
+  // 育成連動は実績（done）を記録したときだけ発火し、予定登録だけでは経験値を与えない
+  if (!workout.isDone) {
+    return state;
+  }
+
   // 1. 総ボリュームからボーナス係数（0.0〜1.0）を算出する
   final safeVolume = workout.volume > 0 ? workout.volume : 0.0;
   final volumeRatio = (safeVolume / workoutVolumeReference).clamp(0.0, 1.0);

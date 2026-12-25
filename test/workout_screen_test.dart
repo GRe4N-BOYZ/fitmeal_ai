@@ -11,7 +11,9 @@ import 'package:fitmeal_ai/models/workout_menu.dart';
 import 'package:fitmeal_ai/models/workout_menu_exercise.dart';
 import 'package:fitmeal_ai/screens/home/home_screen.dart';
 import 'package:fitmeal_ai/screens/workout/workout_screen.dart';
+import 'package:fitmeal_ai/screens/workout/workout_sheets.dart';
 import 'package:fitmeal_ai/services/pet_storage.dart';
+import 'package:fitmeal_ai/services/workout_menu_storage.dart';
 import 'package:fitmeal_ai/services/workout_storage.dart';
 
 void main() {
@@ -253,5 +255,257 @@ void main() {
       find.byKey(const Key('weekly_day_recorded_2026-04-15')),
       findsOneWidget,
     );
+  });
+
+  testWidgets('ボトムシートで複数プリセットを組み合わせて予定登録でき、予定表示・達成率・育成未発火が正しい', (
+    WidgetTester tester,
+  ) async {
+    final today = DateTime(2026, 4, 15);
+    SharedPreferences.setMockInitialValues({});
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: WorkoutScreen(initialDate: today),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 「＋種目を追加」でモーダルが開く
+    await tester.tap(find.byKey(const Key('add_workout_button')));
+    await tester.pumpAndSettle();
+    expect(find.byType(WorkoutComposerSheet), findsOneWidget);
+
+    // 予定モードに切り替え
+    await tester.tap(find.byKey(const Key('sheet_status_planned')));
+    await tester.pumpAndSettle();
+
+    // 胸: ベンチプレス（60kg × 10回 × 3セット = 1800kg）
+    await tester.tap(find.widgetWithText(ChoiceChip, 'ベンチプレス'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('weight_field')));
+    await tester.enterText(find.byKey(const Key('weight_field')), '60');
+    await tester.pumpAndSettle();
+
+    // 脚へ切り替えてスクワットも組み合わせる（80kg × 10回 × 3セット = 2400kg）
+    await tester.ensureVisible(find.byKey(const Key('body_part_chip_legs')));
+    await tester.tap(find.byKey(const Key('body_part_chip_legs')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'スクワット'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('weight_field')));
+    await tester.enterText(find.byKey(const Key('weight_field')), '80');
+    await tester.pumpAndSettle();
+
+    // 2種目を予定として登録
+    await tester.tap(find.byKey(const Key('save_workout_button')));
+    await tester.pumpAndSettle();
+
+    // 予定カードとして薄く表示され、「予定」バッジが出る
+    expect(find.byKey(const Key('workout_planned_badge_0')), findsOneWidget);
+    expect(find.byKey(const Key('workout_planned_badge_1')), findsOneWidget);
+    expect(find.text('タップして実績入力'), findsNWidgets(2));
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('workout_card_ベンチプレス_0')),
+        matching: find.byType(Opacity),
+      ),
+      findsOneWidget,
+    );
+
+    // 実績ボリュームは 0kg、達成率 0%、日次ギャップ -4200 kg
+    expect(find.text('総ボリューム  0 kg'), findsOneWidget);
+    expect(find.text('予定達成率'), findsOneWidget);
+    expect(find.text('0%'), findsOneWidget);
+    expect(find.text('差 -4200 kg'), findsOneWidget);
+
+    // 予定登録だけでは育成状態（経験値・筋肉・連続記録）は一切増えない
+    final pet = await PetStorage().loadPetState();
+    expect(pet.exp, 0);
+    expect(pet.muscle, PetState.initialParameter);
+    expect(pet.streakDays, 0);
+  });
+
+  testWidgets('予定カードをタップすると予定値初期値で実績入力でき、記録後にギャップ・達成率・育成連動が反映される', (
+    WidgetTester tester,
+  ) async {
+    final today = DateTime(2026, 4, 15);
+    final plannedBench = Workout(
+      exerciseName: 'ベンチプレス',
+      weight: 60,
+      reps: 10,
+      sets: 3,
+      rir: 2,
+      date: DateTime(2026, 4, 15, 10, 0),
+      status: WorkoutStatus.planned,
+    ); // 予定 1800kg
+    final plannedSquat = Workout(
+      exerciseName: 'スクワット',
+      weight: 80,
+      reps: 10,
+      sets: 3,
+      rir: 2,
+      date: DateTime(2026, 4, 15, 10, 5),
+      status: WorkoutStatus.planned,
+    ); // 予定 2400kg
+
+    SharedPreferences.setMockInitialValues({
+      'workouts': [
+        jsonEncode(plannedBench.toMap()),
+        jsonEncode(plannedSquat.toMap()),
+      ],
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: WorkoutScreen(initialDate: today),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 予定のベンチプレスをタップ -> 実績入力モーダルが開き予定値が初期値になっている
+    await tester.tap(find.byKey(const Key('workout_card_ベンチプレス_0')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(WorkoutEditSheet), findsOneWidget);
+    expect(find.text('実績を入力'), findsOneWidget);
+    expect(find.byKey(const Key('planned_target_banner')), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('weight_field')))
+          .controller!
+          .text,
+      '60',
+    );
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('reps_field')))
+          .controller!
+          .text,
+      '10',
+    );
+
+    // 実際は8回だったとして記録（1440kg、予定との差 -360kg）
+    await tester.ensureVisible(find.byKey(const Key('reps_field')));
+    await tester.enterText(find.byKey(const Key('reps_field')), '8');
+    await tester.pumpAndSettle();
+    expect(find.text('-360 kg'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('save_workout_button')));
+    await tester.pumpAndSettle();
+
+    // ベンチプレスは実績へ切り替わり、種目ごとの差と日次達成率（1440 / 4200 = 34%）が表示される
+    expect(find.byKey(const Key('workout_done_badge_0')), findsOneWidget);
+    expect(find.text('差 -360 kg'), findsOneWidget);
+    expect(find.text('総ボリューム  1440 kg'), findsOneWidget);
+    expect(find.text('34%'), findsOneWidget);
+    expect(find.text('差 -2760 kg'), findsOneWidget);
+
+    // 実績を記録したタイミングで初めて経験値・筋肉・連続記録が加算される
+    final petAfterFirstDone = await PetStorage().loadPetState();
+    expect(petAfterFirstDone.exp, greaterThan(0));
+    expect(petAfterFirstDone.muscle, greaterThan(PetState.initialParameter));
+    expect(petAfterFirstDone.streakDays, 1);
+
+    // スクワットも予定超え（90kg × 10回 × 3セット = 2700kg、差 +300kg）で実績記録
+    await tester.ensureVisible(find.byKey(const Key('workout_card_スクワット_1')));
+    await tester.tap(find.byKey(const Key('workout_card_スクワット_1')));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const Key('weight_field')));
+    await tester.enterText(find.byKey(const Key('weight_field')), '90');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('save_workout_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('差 +300 kg'), findsOneWidget);
+    expect(find.text('総ボリューム  4140 kg'), findsOneWidget);
+    expect(find.text('99%'), findsOneWidget);
+    expect(find.text('差 -60 kg'), findsOneWidget);
+  });
+
+  testWidgets('モーダル内で検索・自由入力・前回自動入力・メニュー保存と予定展開まで完結できる', (
+    WidgetTester tester,
+  ) async {
+    final today = DateTime(2026, 4, 15);
+    final pastBench = Workout(
+      exerciseName: 'ベンチプレス',
+      weight: 62.5,
+      reps: 8,
+      sets: 3,
+      rir: 1,
+      date: DateTime(2026, 4, 13, 18, 0),
+    );
+
+    SharedPreferences.setMockInitialValues({
+      'workouts': [jsonEncode(pastBench.toMap())],
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: WorkoutScreen(initialDate: today),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // モーダルを開く
+    await tester.tap(find.byKey(const Key('add_workout_button')));
+    await tester.pumpAndSettle();
+
+    // ひらがな検索でベンチプレスを選択 -> 前回値 62.5kg が自動入力される
+    await tester.enterText(find.byKey(const Key('exercise_search_field')), 'べんち');
+    await tester.pumpAndSettle();
+    final candidates = find.byKey(const Key('exercise_search_candidates'));
+    expect(candidates, findsOneWidget);
+    await tester.tap(
+      find.descendant(of: candidates, matching: find.text('ベンチプレス')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('weight_field')))
+          .controller!
+          .text,
+      '62.5',
+    );
+
+    // 自由入力でカスタム種目を追加
+    await tester.ensureVisible(find.byKey(const Key('exercise_search_field')));
+    await tester.enterText(
+      find.byKey(const Key('exercise_search_field')),
+      'ケーブルフライ',
+    );
+    await tester.tap(find.byKey(const Key('add_custom_exercise_button')));
+    await tester.pumpAndSettle();
+
+    // モーダル内でメニューとして保存
+    await tester.ensureVisible(find.byKey(const Key('save_as_menu_checkbox')));
+    await tester.tap(find.byKey(const Key('save_as_menu_checkbox')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('menu_name_field')));
+    await tester.enterText(find.byKey(const Key('menu_name_field')), '胸カスタム');
+    await tester.ensureVisible(find.byKey(const Key('save_menu_only_button')));
+    await tester.tap(find.byKey(const Key('save_menu_only_button')));
+    await tester.pumpAndSettle();
+
+    // 保存済みメニュータブへ切り替わり、「胸カスタム」を「予定として追加」できる
+    expect(find.text('胸カスタム'), findsOneWidget);
+    final savedMenus = await WorkoutMenuStorage().loadMenus();
+    expect(savedMenus.length, 1);
+    expect(savedMenus.first.exercises.length, 2);
+
+    await tester.tap(find.byKey(const Key('menu_add_planned_0')));
+    await tester.pumpAndSettle();
+
+    // 2種目が予定として追加され、経験値は増えない
+    expect(find.text('ベンチプレス'), findsOneWidget);
+    expect(find.text('ケーブルフライ'), findsOneWidget);
+    expect(find.text('タップして実績入力'), findsNWidgets(2));
+    final pet = await PetStorage().loadPetState();
+    expect(pet.exp, 0);
   });
 }

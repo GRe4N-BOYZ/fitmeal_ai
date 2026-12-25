@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/chain_preset_database.dart';
 import '../services/food_database.dart';
 import '../services/health_service.dart';
 import '../services/unit_preset_database.dart';
@@ -14,6 +15,7 @@ class MainScreen extends StatefulWidget {
   final DateTime? initialDate;
   final FoodDatabase? foodDatabase;
   final UnitPresetDatabase? unitPresetDatabase;
+  final ChainPresetDatabase? chainPresetDatabase;
   final HealthService? healthService;
 
   const MainScreen({
@@ -21,6 +23,7 @@ class MainScreen extends StatefulWidget {
     this.initialDate,
     this.foodDatabase,
     this.unitPresetDatabase,
+    this.chainPresetDatabase,
     this.healthService,
   });
 
@@ -51,6 +54,7 @@ class _MainScreenState extends State<MainScreen> {
           initialDate: widget.initialDate,
           foodDatabase: widget.foodDatabase,
           unitPresetDatabase: widget.unitPresetDatabase,
+          chainPresetDatabase: widget.chainPresetDatabase,
         );
       case 2:
         return WorkoutScreen(initialDate: widget.initialDate);

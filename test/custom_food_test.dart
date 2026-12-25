@@ -2,7 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:fitmeal_ai/models/custom_food.dart';
+import 'package:fitmeal_ai/models/meal.dart';
 import 'package:fitmeal_ai/services/custom_food_storage.dart';
+import 'package:fitmeal_ai/services/meal_storage.dart';
 
 void main() {
   group('CustomFood モデルと換算ロジック', () {
@@ -202,6 +204,186 @@ void main() {
 
       await storage.clearCustomFoods();
       expect(await storage.loadCustomFoods(), isEmpty);
+    });
+
+    test('バーコード紐付け済みのカスタム食品を削除するとバーコード検索で見つからなくなる', () async {
+      final storage = CustomFoodStorage();
+      const food = CustomFood(
+        id: 'custom_bc',
+        name: 'オイコス プレーン',
+        caloriesPer100g: 64,
+        proteinPer100g: 10.6,
+        fatPer100g: 0,
+        carbsPer100g: 4.6,
+        barcode: '4902720123456',
+        servingGrams: 113,
+      );
+
+      await storage.upsertCustomFood(food);
+      expect(await storage.findByBarcode('4902720123456'), isNotNull);
+
+      await storage.deleteCustomFood('custom_bc');
+      expect(await storage.findByBarcode('4902720123456'), isNull);
+      expect(await storage.loadCustomFoods(), isEmpty);
+    });
+
+    test('既に食事記録へ使われたカスタム食品を削除しても過去の食事記録は壊れない', () async {
+      final customStorage = CustomFoodStorage();
+      final mealStorage = MealStorage();
+
+      const food = CustomFood(
+        id: 'custom_used',
+        name: 'マイホエイプロテイン',
+        caloriesPer100g: 400,
+        proteinPer100g: 75,
+        fatPer100g: 6,
+        carbsPer100g: 12,
+        barcode: '4901111222233',
+        servingGrams: 30,
+        servingLabel: '1杯',
+      );
+      await customStorage.upsertCustomFood(food);
+
+      final recordedMeal = Meal(
+        mealType: MealType.snack,
+        foodName: food.name,
+        quantity: 30,
+        foodId: food.id,
+        date: DateTime(2026, 5, 1, 16, 0),
+        caloriesPer100g: food.caloriesPer100g,
+        proteinPer100g: food.proteinPer100g,
+        fatPer100g: food.fatPer100g,
+        carbsPer100g: food.carbsPer100g,
+      );
+      await mealStorage.saveMeals([recordedMeal]);
+
+      // カスタム食品を削除しても MealStorage の過去記録はそのまま残る
+      await customStorage.deleteCustomFood(food.id);
+      expect(await customStorage.loadCustomFoods(), isEmpty);
+
+      final loadedMeals = await mealStorage.loadMeals();
+      expect(loadedMeals.length, 1);
+      final restored = loadedMeals.first;
+      expect(restored.foodName, 'マイホエイプロテイン');
+      expect(restored.foodId, 'custom_used');
+      expect(restored.quantity, 30);
+      expect(restored.calories, closeTo(120.0, 0.01));
+      expect(restored.protein, closeTo(22.5, 0.01));
+      expect(restored.fat, closeTo(1.8, 0.01));
+      expect(restored.carbs, closeTo(3.6, 0.01));
+    });
+  });
+
+  group('カスタム食品の編集・削除 純粋ロジック', () {
+    const foodA = CustomFood(
+      id: 'c_a',
+      name: 'プロテインA',
+      caloriesPer100g: 400,
+      proteinPer100g: 75,
+      fatPer100g: 5,
+      carbsPer100g: 10,
+      barcode: '4900000000001',
+      servingGrams: 30,
+      servingLabel: '1杯',
+    );
+    const foodB = CustomFood(
+      id: 'c_b',
+      name: 'プロテインバーB',
+      caloriesPer100g: 450,
+      proteinPer100g: 35,
+      fatPer100g: 18,
+      carbsPer100g: 32,
+      barcode: '4900000000002',
+      servingGrams: 40,
+      servingLabel: '1本',
+    );
+    const foodC = CustomFood(
+      id: 'c_c',
+      name: 'ギリシャヨーグルトC',
+      caloriesPer100g: 64,
+      proteinPer100g: 10.6,
+      fatPer100g: 0,
+      carbsPer100g: 4.6,
+    );
+
+    test('upsertCustomFoodInList は既存 ID の編集時に位置を保って内容を更新する', () {
+      final original = [foodA, foodB, foodC];
+      const editedB = CustomFood(
+        id: 'c_b',
+        name: 'プロテインバーB（改訂）',
+        caloriesPer100g: 430,
+        proteinPer100g: 38,
+        fatPer100g: 15,
+        carbsPer100g: 30,
+        barcode: '4900000-000002',
+        servingGrams: 45,
+        servingLabel: '1本',
+      );
+
+      final updated = upsertCustomFoodInList(original, editedB);
+
+      // 元のリストを変更しない
+      expect(original[1].name, 'プロテインバーB');
+      expect(updated.map((f) => f.id).toList(), ['c_a', 'c_b', 'c_c']);
+      expect(updated[1].name, 'プロテインバーB（改訂）');
+      expect(updated[1].caloriesPer100g, 430);
+      expect(updated[1].servingGrams, 45);
+      expect(updated[1].barcode, '4900000000002');
+    });
+
+    test('upsertCustomFoodInList で編集時にバーコードを空にすると紐付けが外れる', () {
+      final original = [foodA, foodB];
+      const unlinkedA = CustomFood(
+        id: 'c_a',
+        name: 'プロテインA',
+        caloriesPer100g: 400,
+        proteinPer100g: 75,
+        fatPer100g: 5,
+        carbsPer100g: 10,
+        barcode: '   ',
+      );
+
+      final updated = upsertCustomFoodInList(original, unlinkedA);
+      expect(updated.first.barcode, isNull);
+      expect(findCustomFoodByBarcode(updated, '4900000000001'), isNull);
+    });
+
+    test('upsertCustomFoodInList で編集時に別食品と同じバーコードを設定した場合は重複を除く', () {
+      final original = [foodA, foodB];
+      const reassignedB = CustomFood(
+        id: 'c_b',
+        name: 'プロテインバーB',
+        caloriesPer100g: 450,
+        proteinPer100g: 35,
+        fatPer100g: 18,
+        carbsPer100g: 32,
+        barcode: '4900000000001',
+      );
+
+      final updated = upsertCustomFoodInList(original, reassignedB);
+      expect(updated.length, 1);
+      expect(updated.single.id, 'c_b');
+      expect(
+        findCustomFoodByBarcode(updated, '4900000000001')?.id,
+        'c_b',
+      );
+    });
+
+    test('removeCustomFoodById は指定 ID だけ除外し元のリストを変更しない', () {
+      final original = [foodA, foodB, foodC];
+      final updated = removeCustomFoodById(original, 'c_b');
+
+      expect(original.length, 3);
+      expect(updated.map((f) => f.id).toList(), ['c_a', 'c_c']);
+      expect(findCustomFoodByBarcode(updated, '4900000000002'), isNull);
+      expect(findCustomFoodByBarcode(updated, '4900000000001')?.id, 'c_a');
+    });
+
+    test('removeCustomFoodById は存在しない ID を指定しても安全に元の内容を保つ', () {
+      final original = [foodA, foodB];
+      final updated = removeCustomFoodById(original, 'not_found');
+
+      expect(updated.map((f) => f.id).toList(), ['c_a', 'c_b']);
     });
   });
 }

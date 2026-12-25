@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:fitmeal_ai/core/theme.dart';
 import 'package:fitmeal_ai/models/meal.dart';
 import 'package:fitmeal_ai/models/pet.dart';
+import 'package:fitmeal_ai/models/workout.dart';
 import 'package:fitmeal_ai/screens/home/home_screen.dart';
 import 'package:fitmeal_ai/screens/main_screen.dart';
 import 'package:fitmeal_ai/services/food_database.dart';
@@ -191,6 +192,52 @@ void main() {
           )
           .data;
       expect(afterBubbleText, isNot(beforeBubbleText));
+    });
+
+    testWidgets('今日の筋トレ予定があり実績が無い日はキャラが軽く促すセリフを表示し、予定だけではカレンダー記録日にしない', (
+      WidgetTester tester,
+    ) async {
+      final now = DateTime(2026, 4, 15, 14, 0);
+      final savedPet = PetState(
+        level: 2,
+        exp: 40,
+        streakDays: 2,
+        lastRecordDate: DateTime(2026, 4, 14),
+      );
+      final plannedWorkout = Workout(
+        exerciseName: 'ベンチプレス',
+        weight: 60,
+        reps: 10,
+        sets: 3,
+        rir: 2,
+        date: DateTime(2026, 4, 15, 9, 0),
+        status: WorkoutStatus.planned,
+      );
+
+      SharedPreferences.setMockInitialValues({
+        'pet_state': jsonEncode(savedPet.toMap()),
+        'workouts': [jsonEncode(plannedWorkout.toMap())],
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: HomeScreen(initialDate: now),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      final expectedSpeech = generatePetSpeech(
+        petState: savedPet,
+        todaySummary: const NutritionSummary(),
+        now: now,
+        todayPlannedWorkoutCount: 1,
+        todayDoneWorkoutCount: 0,
+      );
+      expect(find.text(expectedSpeech), findsOneWidget);
+      // 予定のみでは週間カレンダーの記録日にならないこと
+      expect(find.text('0 / 7日'), findsOneWidget);
     });
   });
 }

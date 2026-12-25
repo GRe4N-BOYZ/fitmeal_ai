@@ -574,5 +574,36 @@ void main() {
       expect(afterPast.streakDays, 3);
       expect(afterPast.lastRecordDate, DateTime(2026, 4, 17));
     });
+
+    test('予定（planned）の筋トレでは経験値・筋肉・連続記録が変化せず、実績化すると成長する', () {
+      final planned = Workout(
+        exerciseName: 'ベンチプレス',
+        weight: 80,
+        reps: 10,
+        sets: 3,
+        rir: 2,
+        date: DateTime(2026, 4, 15, 10, 0),
+        status: WorkoutStatus.planned,
+      );
+
+      final afterPlan = applyWorkout(const PetState(), planned);
+      expect(afterPlan.level, 1);
+      expect(afterPlan.exp, 0);
+      expect(afterPlan.muscle, PetState.initialParameter);
+      expect(afterPlan.streakDays, 0);
+      expect(afterPlan.lastRecordDate, isNull);
+
+      final done = planned.completeAsActual(
+        weight: 80,
+        reps: 8,
+        sets: 3,
+        rir: 1,
+      );
+      final afterDone = applyWorkout(afterPlan, done);
+      expect(afterDone.exp, greaterThan(0));
+      expect(afterDone.muscle, greaterThan(PetState.initialParameter));
+      expect(afterDone.streakDays, 1);
+      expect(afterDone.lastRecordDate, DateTime(2026, 4, 15));
+    });
   });
 }

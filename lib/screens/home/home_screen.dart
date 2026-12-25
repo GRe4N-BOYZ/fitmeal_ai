@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../models/meal.dart';
 import '../../models/pet.dart';
 import '../../models/weight_record.dart';
+import '../../models/workout.dart';
 import '../../services/health_service.dart';
 import '../../services/meal_storage.dart';
 import '../../services/pet_growth.dart';
@@ -50,6 +51,8 @@ class _HomeScreenState extends State<HomeScreen> {
   PetState petState = const PetState();
   NutritionSummary todaySummary = const NutritionSummary();
   List<Meal> todayMeals = const [];
+  int todayPlannedWorkoutCount = 0;
+  int todayDoneWorkoutCount = 0;
   Set<DateTime> recordedDates = const {};
   List<WeightRecord> manualWeightRecords = const [];
   HealthSnapshot healthSnapshot = const HealthSnapshot();
@@ -87,10 +90,20 @@ class _HomeScreenState extends State<HomeScreen> {
       summary = summary.add(meal);
     }
 
-    // 連続記録日数と揃え、食事だけでなく筋トレだけの日も記録日としてカレンダーに表示する
+    final todayWorkouts = filterWorkoutsByDate(loadedWorkouts, _today);
+    final plannedWorkoutCount = todayWorkouts
+        .where((workout) => workout.isPlanned)
+        .length;
+    final doneWorkoutCount = todayWorkouts
+        .where((workout) => workout.isDone)
+        .length;
+
+    // 連続記録日数と揃え、食事だけでなく実績のある筋トレ日も記録日としてカレンダーに表示する
     final allRecordedDates = {
       ...loadedMeals.map((meal) => dateOnly(meal.date)),
-      ...loadedWorkouts.map((workout) => dateOnly(workout.date)),
+      ...loadedWorkouts
+          .where((workout) => workout.isDone)
+          .map((workout) => dateOnly(workout.date)),
     };
 
     if (!mounted) {
@@ -107,6 +120,8 @@ class _HomeScreenState extends State<HomeScreen> {
       petState = decayed;
       todaySummary = summary;
       todayMeals = filteredTodayMeals;
+      todayPlannedWorkoutCount = plannedWorkoutCount;
+      todayDoneWorkoutCount = doneWorkoutCount;
       recordedDates = allRecordedDates;
       manualWeightRecords = loadedWeights;
       healthSnapshot = loadedHealth;
@@ -181,6 +196,8 @@ class _HomeScreenState extends State<HomeScreen> {
       todaySummary: todaySummary,
       now: _now,
       todayMealCount: todayMeals.length,
+      todayPlannedWorkoutCount: todayPlannedWorkoutCount,
+      todayDoneWorkoutCount: todayDoneWorkoutCount,
     );
 
     final weightSummary = resolveWeightSummary(

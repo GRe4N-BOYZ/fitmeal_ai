@@ -22,6 +22,7 @@ void main() {
   Future<void> openCustomFoodScreen(
     WidgetTester tester, {
     required void Function(CustomFood?) onResult,
+    CustomFood? initialFood,
     String? initialBarcode,
     OpenFoodFactsProduct? initialProduct,
     String? initialNotice,
@@ -40,6 +41,7 @@ void main() {
                   context,
                   MaterialPageRoute(
                     builder: (_) => AddCustomFoodScreen(
+                      initialFood: initialFood,
                       initialBarcode: initialBarcode,
                       initialProduct: initialProduct,
                       initialNotice: initialNotice,
@@ -269,6 +271,90 @@ void main() {
           .controller!
           .text,
       '4900000999999',
+    );
+  });
+
+  testWidgets('initialFood 指定時は編集モードで初期値が入り、同じ ID で上書き保存できる', (
+    WidgetTester tester,
+  ) async {
+    const existing = CustomFood(
+      id: 'custom_edit_1',
+      name: 'ザバス ココア',
+      caloriesPer100g: 396.5,
+      proteinPer100g: 71.43,
+      fatPer100g: 5.4,
+      carbsPer100g: 13.9,
+      barcode: '4902777302102',
+      servingGrams: 28,
+      servingLabel: '1食分',
+    );
+    await CustomFoodStorage().upsertCustomFood(existing);
+
+    CustomFood? updated;
+    await openCustomFoodScreen(
+      tester,
+      initialFood: existing,
+      onResult: (food) => updated = food,
+    );
+
+    expect(find.text('カスタム食品を編集'), findsOneWidget);
+    expect(find.text('変更を保存'), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('custom_food_name_field')))
+          .controller!
+          .text,
+      'ザバス ココア',
+    );
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('custom_food_protein_field')))
+          .controller!
+          .text,
+      '71.43',
+    );
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('custom_food_barcode_field')))
+          .controller!
+          .text,
+      '4902777302102',
+    );
+
+    // 食品名とカロリーを変更し、バーコードも空にして保存する
+    await tester.enterText(
+      find.byKey(const Key('custom_food_name_field')),
+      'ザバス リッチショコラ',
+    );
+    await tester.enterText(
+      find.byKey(const Key('custom_food_calories_field')),
+      '390',
+    );
+    await tester.enterText(
+      find.byKey(const Key('custom_food_barcode_field')),
+      '',
+    );
+    await tester.ensureVisible(
+      find.byKey(const Key('save_custom_food_button')),
+    );
+    await tester.tap(find.byKey(const Key('save_custom_food_button')));
+    await tester.pumpAndSettle();
+
+    expect(updated, isNotNull);
+    expect(updated!.id, 'custom_edit_1');
+    expect(updated!.name, 'ザバス リッチショコラ');
+    expect(updated!.caloriesPer100g, 390.0);
+    expect(updated!.proteinPer100g, 71.43);
+    expect(updated!.barcode, isNull);
+
+    // ストレージ上も1件のままで上書きされ、旧バーコードでは検索されない
+    final stored = await CustomFoodStorage().loadCustomFoods();
+    expect(stored.length, 1);
+    expect(stored.single.id, 'custom_edit_1');
+    expect(stored.single.name, 'ザバス リッチショコラ');
+    expect(
+      await CustomFoodStorage().findByBarcode('4902777302102'),
+      isNull,
     );
   });
 }
