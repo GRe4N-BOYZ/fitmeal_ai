@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 /// アプリ全体で共有する固定カラー定義。
 ///
@@ -64,11 +65,19 @@ class AppTheme {
       surfaceContainerLow: AppColors.cardSurface,
     );
 
-    final textTheme = _buildTextTheme(colorScheme);
+    // google_fonts で実行時に Noto Sans JP を取得し、各 fontWeight に対応する
+    // バリアント（400/600/700/800 等）を TextTheme 全体へ適用する（中国語字形への
+    // フォールバック防止と太字の確実な反映のため）
+    final textTheme = GoogleFonts.notoSansJpTextTheme(
+      _buildTextTheme(colorScheme),
+    );
+    final defaultFontFamily = GoogleFonts.notoSansJp().fontFamily;
     final borderRadius = BorderRadius.circular(buttonRadius);
 
     return ThemeData(
       useMaterial3: true,
+      // TextTheme を経由しない TextStyle や primaryTextTheme にも Noto Sans JP を適用する
+      fontFamily: defaultFontFamily,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: AppColors.background,
       textTheme: textTheme,
@@ -109,7 +118,8 @@ class AppTheme {
         shadowColor: const Color(0x1A000000),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final isSelected = states.contains(WidgetState.selected);
-          return textTheme.labelMedium?.copyWith(
+          return GoogleFonts.notoSansJp(
+            textStyle: textTheme.labelMedium,
             fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
             color: isSelected
                 ? colorScheme.primary
