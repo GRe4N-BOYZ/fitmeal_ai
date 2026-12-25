@@ -55,7 +55,10 @@ class _MainScreenState extends State<MainScreen> {
       case 2:
         return WorkoutScreen(initialDate: widget.initialDate);
       case 3:
-        return const GraphScreen();
+        return GraphScreen(
+          initialDate: widget.initialDate,
+          healthService: widget.healthService,
+        );
       case 4:
         return const SettingsScreen();
       default:

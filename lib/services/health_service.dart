@@ -88,13 +88,16 @@ abstract class HealthDataSource {
 
 /// `package:health` を使った本番用 [HealthDataSource] 実装。
 class HealthPluginDataSource implements HealthDataSource {
-  final Health _health;
+  Health? _pluginInstance;
   bool _isConfigured = false;
 
-  HealthPluginDataSource({Health? health}) : _health = health ?? Health();
+  HealthPluginDataSource({Health? health}) : _pluginInstance = health;
 
   bool get _isSupportedMobilePlatform =>
       !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+
+  // 非対応環境（Web やデスクトップ等）では Health プラグイン自体を生成しない
+  Health get _plugin => _pluginInstance ??= Health();
 
   @override
   bool get isAndroidPlatform => !kIsWeb && Platform.isAndroid;
@@ -103,7 +106,7 @@ class HealthPluginDataSource implements HealthDataSource {
     if (_isConfigured) {
       return;
     }
-    await _health.configure();
+    await _plugin.configure();
     _isConfigured = true;
   }
 
@@ -114,7 +117,7 @@ class HealthPluginDataSource implements HealthDataSource {
     }
     await _ensureConfigured();
     if (Platform.isAndroid) {
-      return _health.isHealthConnectAvailable();
+      return _plugin.isHealthConnectAvailable();
     }
     return true;
   }
@@ -129,7 +132,7 @@ class HealthPluginDataSource implements HealthDataSource {
       types.length,
       HealthDataAccess.READ,
     );
-    return _health.hasPermissions(types, permissions: permissions);
+    return _plugin.hasPermissions(types, permissions: permissions);
   }
 
   @override
@@ -142,7 +145,7 @@ class HealthPluginDataSource implements HealthDataSource {
       types.length,
       HealthDataAccess.READ,
     );
-    return _health.requestAuthorization(types, permissions: permissions);
+    return _plugin.requestAuthorization(types, permissions: permissions);
   }
 
   @override
@@ -154,7 +157,7 @@ class HealthPluginDataSource implements HealthDataSource {
       return null;
     }
     await _ensureConfigured();
-    return _health.getTotalStepsInInterval(startTime, endTime);
+    return _plugin.getTotalStepsInInterval(startTime, endTime);
   }
 
   @override
@@ -167,12 +170,12 @@ class HealthPluginDataSource implements HealthDataSource {
       return const [];
     }
     await _ensureConfigured();
-    final points = await _health.getHealthDataFromTypes(
+    final points = await _plugin.getHealthDataFromTypes(
       types: types,
       startTime: startTime,
       endTime: endTime,
     );
-    final deduped = _health.removeDuplicates(points);
+    final deduped = _plugin.removeDuplicates(points);
 
     return deduped.map((point) {
       final rawValue = point.value;
@@ -203,10 +206,31 @@ class HealthService {
   /// 直近の睡眠時間を遡って取得する時間数（直近24時間）。
   static const int sleepLookbackHours = 24;
 
+  /// 読み取り処理の標準タイムアウト時間。
+  /// プラグインが応答しない環境でも画面がローディングのまま固まらないようにする。
+  static const Duration defaultReadTimeout = Duration(seconds: 3);
+
   final HealthDataSource _dataSource;
 
-  HealthService({HealthDataSource? dataSource})
-    : _dataSource = dataSource ?? HealthPluginDataSource();
+  /// 各読み取り呼び出しに適用するタイムアウト時間。
+  final Duration readTimeout;
+
+  HealthService({
+    HealthDataSource? dataSource,
+    this.readTimeout = defaultReadTimeout,
+  }) : _dataSource = dataSource ?? HealthPluginDataSource();
+
+  /// 読み取り処理にタイムアウトと例外フォールバックを適用する。
+  Future<T> _withReadTimeout<T>(
+    Future<T> Function() action,
+    T fallback,
+  ) async {
+    try {
+      return await action().timeout(readTimeout);
+    } catch (_) {
+      return fallback;
+    }
+  }
 
   /// 現在のプラットフォームで読み取り対象とするデータ型一覧。
   List<HealthDataType> get readTypes => _dataSource.isAndroidPlatform
@@ -232,21 +256,17 @@ class HealthService {
       : HealthDataType.SLEEP_ASLEEP;
 
   /// ヘルスコネクト（または HealthKit）が利用可能かどうか。
-  Future<bool> isAvailable() async {
-    try {
-      return await _dataSource.isAvailable();
-    } catch (_) {
-      return false;
-    }
+  Future<bool> isAvailable() {
+    return _withReadTimeout(() => _dataSource.isAvailable(), false);
   }
 
   /// 読み取り権限をリクエストする。未対応環境やエラー時は false を返す。
   Future<bool> requestPermissions() async {
+    final available = await isAvailable();
+    if (!available) {
+      return false;
+    }
     try {
-      final available = await _dataSource.isAvailable();
-      if (!available) {
-        return false;
-      }
       return await _dataSource.requestAuthorization(readTypes);
     } catch (_) {
       return false;
@@ -258,16 +278,15 @@ class HealthService {
   /// Android は `true / false` を返し、iOS はプライバシー仕様上 `null` を返す。
   /// 明確に `false`（未許可）のときのみブロックし、`true` または `null` なら読み取りを試みる。
   Future<bool> _canReadTypes(List<HealthDataType> types) async {
-    try {
-      final available = await _dataSource.isAvailable();
-      if (!available) {
-        return false;
-      }
-      final permitted = await _dataSource.hasPermissions(types);
-      return permitted != false;
-    } catch (_) {
+    final available = await isAvailable();
+    if (!available) {
       return false;
     }
+    final permitted = await _withReadTimeout<bool?>(
+      () => _dataSource.hasPermissions(types),
+      false,
+    );
+    return permitted != false;
   }
 
   /// 今日の歩数（当日0:00〜現在）を取得する。取得できない場合は null。
@@ -277,19 +296,15 @@ class HealthService {
       return null;
     }
 
-    try {
-      final startOfDay = DateTime(current.year, current.month, current.day);
-      final steps = await _dataSource.getTotalStepsInInterval(
-        startOfDay,
-        current,
-      );
-      if (steps == null || steps <= 0) {
-        return null;
-      }
-      return steps;
-    } catch (_) {
+    final startOfDay = DateTime(current.year, current.month, current.day);
+    final steps = await _withReadTimeout<int?>(
+      () => _dataSource.getTotalStepsInInterval(startOfDay, current),
+      null,
+    );
+    if (steps == null || steps <= 0) {
       return null;
     }
+    return steps;
   }
 
   /// 直近24時間の睡眠時間を取得する。取得できない場合は null。
@@ -303,19 +318,18 @@ class HealthService {
       return null;
     }
 
-    try {
-      final startTime = current.subtract(
-        const Duration(hours: sleepLookbackHours),
-      );
-      final samples = await _dataSource.getSamples(
+    final startTime = current.subtract(
+      const Duration(hours: sleepLookbackHours),
+    );
+    final samples = await _withReadTimeout(
+      () => _dataSource.getSamples(
         types: [sleepType],
         startTime: startTime,
         endTime: current,
-      );
-      return _calculateTotalSleepDuration(samples);
-    } catch (_) {
-      return null;
-    }
+      ),
+      const <HealthSample>[],
+    );
+    return _calculateTotalSleepDuration(samples);
   }
 
   /// 直近30日間の体脂肪率のうち最新の値を取得する。取得できない場合は null。
@@ -348,10 +362,13 @@ class HealthService {
       final startTime = current.subtract(
         const Duration(days: weightLookbackDays),
       );
-      final weightSamples = await _dataSource.getSamples(
-        types: const [HealthDataType.WEIGHT],
-        startTime: startTime,
-        endTime: current,
+      final weightSamples = await _withReadTimeout(
+        () => _dataSource.getSamples(
+          types: const [HealthDataType.WEIGHT],
+          startTime: startTime,
+          endTime: current,
+        ),
+        const <HealthSample>[],
       );
 
       final validWeights = weightSamples
@@ -461,14 +478,13 @@ class HealthService {
 
     var anyPermitted = false;
     for (final type in readTypes) {
-      try {
-        final permitted = await _dataSource.hasPermissions([type]);
-        if (permitted == true) {
-          anyPermitted = true;
-          break;
-        }
-      } catch (_) {
-        // 権限確認に失敗した項目は無視して次へ進む
+      final permitted = await _withReadTimeout<bool?>(
+        () => _dataSource.hasPermissions([type]),
+        false,
+      );
+      if (permitted == true) {
+        anyPermitted = true;
+        break;
       }
     }
 
@@ -494,10 +510,13 @@ class HealthService {
     final startTime = current.subtract(
       const Duration(days: weightLookbackDays),
     );
-    final samples = await _dataSource.getSamples(
-      types: const [HealthDataType.BODY_FAT_PERCENTAGE],
-      startTime: startTime,
-      endTime: current,
+    final samples = await _withReadTimeout(
+      () => _dataSource.getSamples(
+        types: const [HealthDataType.BODY_FAT_PERCENTAGE],
+        startTime: startTime,
+        endTime: current,
+      ),
+      const <HealthSample>[],
     );
     final valid = samples
         .where((sample) => sample.value > 0 && sample.value < 100)
@@ -514,10 +533,13 @@ class HealthService {
     if (!await _canReadTypes([type])) {
       return null;
     }
-    final samples = await _dataSource.getSamples(
-      types: [type],
-      startTime: startTime,
-      endTime: endTime,
+    final samples = await _withReadTimeout(
+      () => _dataSource.getSamples(
+        types: [type],
+        startTime: startTime,
+        endTime: endTime,
+      ),
+      const <HealthSample>[],
     );
     final valid = samples.where((sample) => sample.value > 0).toList();
     if (valid.isEmpty) {
