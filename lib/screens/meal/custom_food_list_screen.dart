@@ -242,9 +242,57 @@ class _CustomFoodListScreenState extends State<CustomFoodListScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    food.name,
-                    style: textTheme.titleMedium,
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          food.name,
+                          style: textTheme.titleMedium,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colorScheme.primaryContainer,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          food.category.label,
+                          style: textTheme.labelSmall?.copyWith(
+                            color: colorScheme.onPrimaryContainer,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      if (food.isEstimated) ...[
+                        const SizedBox(width: 4),
+                        Container(
+                          key: Key('custom_food_estimated_badge_${food.id}'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.fat.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: AppColors.fat.withValues(alpha: 0.55),
+                            ),
+                          ),
+                          child: Text(
+                            '推定',
+                            style: textTheme.labelSmall?.copyWith(
+                              color: AppColors.fat,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -262,6 +310,16 @@ class _CustomFoodListScreenState extends State<CustomFoodListScreen> {
                     Text(
                       '1食分: ${unitOption.unit} (${_formatGrams(unitOption.grams)}g)',
                       style: textTheme.bodySmall,
+                    ),
+                  ],
+                  if (food.estimateNote != null &&
+                      food.estimateNote!.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      '※ ${food.estimateNote!}',
+                      style: textTheme.labelSmall?.copyWith(
+                        color: AppColors.fat,
+                      ),
                     ),
                   ],
                   if (hasBarcode) ...[

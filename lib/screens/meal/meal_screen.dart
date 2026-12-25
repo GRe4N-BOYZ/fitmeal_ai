@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
 import '../../models/chain_preset.dart';
+import '../../models/home_dish_preset.dart';
 import '../../models/meal.dart';
 import '../../models/unit_preset.dart';
 import '../../services/chain_preset_database.dart';
 import '../../services/food_database.dart';
+import '../../services/home_dish_preset_database.dart';
 import '../../services/meal_storage.dart';
 import '../../services/pet_growth.dart';
 import '../../services/pet_storage.dart';
@@ -21,6 +23,7 @@ class MealScreen extends StatefulWidget {
   final FoodDatabase? foodDatabase;
   final UnitPresetDatabase? unitPresetDatabase;
   final ChainPresetDatabase? chainPresetDatabase;
+  final HomeDishPresetDatabase? homeDishPresetDatabase;
 
   const MealScreen({
     super.key,
@@ -28,6 +31,7 @@ class MealScreen extends StatefulWidget {
     this.foodDatabase,
     this.unitPresetDatabase,
     this.chainPresetDatabase,
+    this.homeDishPresetDatabase,
   });
 
   @override
@@ -42,6 +46,7 @@ class _MealScreenState extends State<MealScreen> {
   FoodDatabase? _foodDb;
   UnitPresetDatabase? _unitDb;
   ChainPresetDatabase? _chainDb;
+  HomeDishPresetDatabase? _homeDishDb;
 
   // 画面に表示・集計する対象日（時刻は切り捨てて年月日のみで管理する）
   late DateTime selectedDate;
@@ -59,6 +64,7 @@ class _MealScreenState extends State<MealScreen> {
     _foodDb = widget.foodDatabase;
     _unitDb = widget.unitPresetDatabase;
     _chainDb = widget.chainPresetDatabase;
+    _homeDishDb = widget.homeDishPresetDatabase;
     _loadMeals();
     _loadDatabasesIfNeeded();
   }
@@ -91,6 +97,16 @@ class _MealScreenState extends State<MealScreen> {
         }
         setState(() {
           _chainDb = db;
+        });
+      }).catchError((_) {});
+    }
+    if (_homeDishDb == null) {
+      HomeDishPresetDatabase.load().then((db) {
+        if (!mounted) {
+          return;
+        }
+        setState(() {
+          _homeDishDb = db;
         });
       }).catchError((_) {});
     }
@@ -522,8 +538,24 @@ class _MealScreenState extends State<MealScreen> {
     return _chainDb?.byId(foodId);
   }
 
-  /// 編集シート向けの単位候補を組み立てる（外食プリセット・成分表DBの順に参照）。
-  List<UnitOption> _unitOptionsFor(Meal meal, ChainPreset? chainPreset) {
+  /// 記録に紐づく家庭料理プリセットを返す（該当しなければ null）。
+  HomeDishPreset? _findHomeDishPresetFor(Meal meal) {
+    final foodId = meal.foodId;
+    if (foodId == null) {
+      return null;
+    }
+    return _homeDishDb?.byId(foodId);
+  }
+
+  /// 編集シート向けの単位候補を組み立てる（家庭料理・外食プリセット・成分表DBの順に参照）。
+  List<UnitOption> _unitOptionsFor(
+    Meal meal,
+    ChainPreset? chainPreset,
+    HomeDishPreset? homeDishPreset,
+  ) {
+    if (homeDishPreset != null) {
+      return [homeDishPreset.unitOption];
+    }
     if (chainPreset != null) {
       return [chainPreset.unitOption];
     }
@@ -551,6 +583,9 @@ class _MealScreenState extends State<MealScreen> {
     final textTheme = theme.textTheme;
     final colorScheme = theme.colorScheme;
     final chainPreset = _findChainPresetFor(meal);
+    final homeDishPreset = _findHomeDishPresetFor(meal);
+    final isEstimated =
+        chainPreset?.estimated == true || homeDishPreset?.estimated == true;
     final quantityLabel =
         (chainPreset != null && !chainPreset.hasServingGrams)
         ? '${_formatQuantity(chainPreset.servingsForQuantity(meal.quantity))} 食分'
@@ -589,7 +624,7 @@ class _MealScreenState extends State<MealScreen> {
                             style: textTheme.bodyLarge,
                           ),
                         ),
-                        if (chainPreset?.estimated == true) ...[
+                        if (isEstimated) ...[
                           const SizedBox(width: 6),
                           Container(
                             padding: const EdgeInsets.symmetric(
@@ -685,7 +720,8 @@ class _MealScreenState extends State<MealScreen> {
     }
 
     final chainPreset = _findChainPresetFor(target);
-    final unitOptions = _unitOptionsFor(target, chainPreset);
+    final homeDishPreset = _findHomeDishPresetFor(target);
+    final unitOptions = _unitOptionsFor(target, chainPreset, homeDishPreset);
     final amountLevels = _unitDb?.amountLevels.isNotEmpty == true
         ? _unitDb!.amountLevels
         : const [
@@ -701,6 +737,8 @@ class _MealScreenState extends State<MealScreen> {
       builder: (_) => MealEditSheet(
         initialMeal: target,
         matchedChainPreset: chainPreset,
+        isEstimated:
+            chainPreset?.estimated == true || homeDishPreset?.estimated == true,
         unitOptions: unitOptions,
         amountLevels: amountLevels,
       ),
@@ -774,6 +812,7 @@ class _MealScreenState extends State<MealScreen> {
           foodDatabase: _foodDb,
           unitPresetDatabase: _unitDb,
           chainPresetDatabase: _chainDb,
+          homeDishPresetDatabase: _homeDishDb,
         ),
       ),
     );

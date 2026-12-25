@@ -158,4 +158,65 @@ void main() {
     expect(await storage.loadCustomFoods(), isEmpty);
     expect(await storage.findByBarcode('4902720123456'), isNull);
   });
+
+  testWidgets('推定フラグ・カテゴリ付きのカスタム食品はバッジ表示され、編集後も推定フラグを保持する', (
+    WidgetTester tester,
+  ) async {
+    final storage = CustomFoodStorage();
+    await storage.saveCustomFoods([
+      CustomFood.fromServing(
+        id: 'custom_est_list_1',
+        name: 'カルボナーラ',
+        servingGrams: 350,
+        caloriesPerServing: 700,
+        proteinPerServing: 24.5,
+        fatPerServing: 28.0,
+        carbsPerServing: 84.0,
+        servingLabel: '1人前',
+        category: CustomFoodCategory.eatingOut,
+        isEstimated: true,
+        estimateNote: 'ローカル推定（テンプレート）',
+      ),
+    ]);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: CustomFoodListScreen(customFoodStorage: storage),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('カルボナーラ'), findsOneWidget);
+    expect(find.text('外食'), findsOneWidget);
+    expect(
+      find.byKey(const Key('custom_food_estimated_badge_custom_est_list_1')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('ローカル推定（テンプレート）'), findsOneWidget);
+
+    // 編集してカテゴリを家庭料理へ変更して保存しても推定フラグは維持される
+    await tester.tap(
+      find.byKey(const Key('edit_custom_food_custom_est_list_1')),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(
+      find.byKey(const Key('custom_food_category_homeDish')),
+    );
+    await tester.tap(find.byKey(const Key('custom_food_category_homeDish')));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(
+      find.byKey(const Key('save_custom_food_button')),
+    );
+    await tester.tap(find.byKey(const Key('save_custom_food_button')));
+    await tester.pumpAndSettle();
+
+    final stored = await storage.loadCustomFoods();
+    expect(stored.single.category, CustomFoodCategory.homeDish);
+    expect(stored.single.isEstimated, isTrue);
+    expect(stored.single.estimateNote, 'ローカル推定（テンプレート）');
+    expect(find.text('家庭料理'), findsOneWidget);
+  });
 }

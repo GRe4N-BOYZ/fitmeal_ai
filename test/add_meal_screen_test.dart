@@ -12,7 +12,9 @@ import 'package:fitmeal_ai/models/meal.dart';
 import 'package:fitmeal_ai/screens/meal/add_meal_screen.dart';
 import 'package:fitmeal_ai/services/chain_preset_database.dart';
 import 'package:fitmeal_ai/services/custom_food_storage.dart';
+import 'package:fitmeal_ai/services/dish_estimation_service.dart';
 import 'package:fitmeal_ai/services/food_database.dart';
+import 'package:fitmeal_ai/services/home_dish_preset_database.dart';
 import 'package:fitmeal_ai/services/meal_storage.dart';
 import 'package:fitmeal_ai/services/open_food_facts_service.dart';
 import 'package:fitmeal_ai/services/unit_preset_database.dart';
@@ -26,6 +28,12 @@ void main() {
   );
   final chainDb = ChainPresetDatabase.parse(
     File('assets/chain_presets.json').readAsStringSync(),
+  );
+  final homeDishDb = HomeDishPresetDatabase.parse(
+    File('assets/home_dish_presets.json').readAsStringSync(),
+  );
+  final dishTemplateDb = DishTemplateDatabase.parse(
+    File('assets/dish_templates.json').readAsStringSync(),
   );
 
   /// AddMealScreen を開いて、保存時に返ってきた Meal を受け取るテスト用ホスト
@@ -952,5 +960,489 @@ void main() {
 
     expect(find.text('吉野家 牛丼並盛'), findsOneWidget);
     expect(find.textContaining('633 kcal'), findsWidgets);
+  });
+
+  testWidgets('家庭料理プリセットを料理名で検索し、推定表示＋1人前単位＋量感で登録できる', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    Meal? savedMeal;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: ElevatedButton(
+              onPressed: () async {
+                savedMeal = await Navigator.push<Meal>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => AddMealScreen(
+                      foodDatabase: foodDb,
+                      unitPresetDatabase: unitDb,
+                      chainPresetDatabase: chainDb,
+                      homeDishPresetDatabase: homeDishDb,
+                      recentMeals: const [],
+                      customFoods: const [],
+                    ),
+                  ),
+                );
+              },
+              child: const Text('開く'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('開く'));
+    await tester.pumpAndSettle();
+
+    // 「カレー」「味噌汁」「キムチ鍋」で検索ヒットすることを確認
+    await tester.enterText(find.byType(TextField).first, 'カレー');
+    await tester.pumpAndSettle();
+    final candidatesCard = find.byKey(const Key('food_search_candidates'));
+    expect(
+      find.descendant(of: candidatesCard, matching: find.text('カレーライス')),
+      findsOneWidget,
+    );
+
+    await tester.enterText(find.byType(TextField).first, '味噌汁');
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: candidatesCard, matching: find.text('味噌汁')),
+      findsOneWidget,
+    );
+
+    await tester.enterText(find.byType(TextField).first, 'キムチ鍋');
+    await tester.pumpAndSettle();
+
+    expect(candidatesCard, findsOneWidget);
+    expect(
+      find.descendant(of: candidatesCard, matching: find.text('キムチ鍋（1人前）')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: candidatesCard, matching: find.text('家庭料理')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: candidatesCard, matching: find.text('推定')),
+      findsWidgets,
+    );
+
+    // 選択すると 1人前 (450g) と推定バッジ・注記が表示される
+    await tester.tap(
+      find.descendant(of: candidatesCard, matching: find.text('キムチ鍋（1人前）')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('selected_home_dish_estimated_badge')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('selected_home_dish_estimate_note')),
+      findsOneWidget,
+    );
+    expect(find.widgetWithText(ChoiceChip, '1人前 (450g)'), findsOneWidget);
+    expect(find.text('450'), findsOneWidget);
+
+    // 量感「少なめ」（×0.7）に切り替えると 315g になり、その量で保存できる
+    await tester.tap(find.widgetWithText(ChoiceChip, '少なめ'));
+    await tester.pumpAndSettle();
+    expect(find.text('315'), findsOneWidget);
+    expect(find.textContaining('この量（315 g）の目安'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('保存'));
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+
+    expect(savedMeal, isNotNull);
+    expect(savedMeal!.foodId, 'home_dish:キムチ鍋（1人前）');
+    expect(savedMeal!.foodName, 'キムチ鍋（1人前）');
+    expect(savedMeal!.quantity, 315);
+    expect(savedMeal!.calories, closeTo(450 * 0.7, 0.2));
+    expect(savedMeal!.protein, closeTo(25 * 0.7, 0.2));
+  });
+
+  testWidgets('よく使う食品に家庭料理セクションが推定表示付きで表示され、全件展開と選択ができる', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AddMealScreen(
+          foodDatabase: foodDb,
+          unitPresetDatabase: unitDb,
+          chainPresetDatabase: chainDb,
+          homeDishPresetDatabase: homeDishDb,
+          recentMeals: const [],
+          customFoods: const [],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final homeDishSection = find.byKey(const Key('home_dish_presets_section'));
+    expect(homeDishSection, findsOneWidget);
+    expect(
+      find.byKey(const Key('home_dish_section_estimated_badge')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: homeDishSection,
+        matching: find.widgetWithText(ActionChip, 'キムチ鍋（1人前）'),
+      ),
+      findsOneWidget,
+    );
+
+    // 「すべて表示（35品）」で35品目のクリームシチューも表示して選択できる
+    final toggleButton = find.byKey(const Key('toggle_all_home_dishes_button'));
+    await tester.ensureVisible(toggleButton);
+    await tester.tap(toggleButton);
+    await tester.pumpAndSettle();
+
+    final stewChip = find.descendant(
+      of: homeDishSection,
+      matching: find.widgetWithText(ActionChip, 'クリームシチュー'),
+    );
+    expect(stewChip, findsOneWidget);
+    await tester.ensureVisible(stewChip);
+    await tester.tap(stewChip);
+    await tester.pumpAndSettle();
+
+    expect(find.text('クリームシチュー'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, '1人前 (300g)'), findsOneWidget);
+    expect(find.text('300'), findsOneWidget);
+  });
+
+  testWidgets('よく使う食品と家庭料理セクションが、使用回数→最近使った順で並び、未記録は従来順で後ろに残る', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    Meal makeHistory(String name, String id, DateTime date) => Meal(
+      mealType: MealType.lunch,
+      foodName: name,
+      quantity: 100,
+      foodId: id,
+      date: date,
+      caloriesPer100g: 100,
+      proteinPer100g: 10,
+      fatPer100g: 2,
+      carbsPer100g: 10,
+    );
+
+    final history = [
+      // サラダチキン: 3回（最多）
+      makeHistory('サラダチキン', 'preset_salad_chicken', DateTime(2026, 5, 1, 12)),
+      makeHistory('サラダチキン', 'preset_salad_chicken', DateTime(2026, 5, 2, 12)),
+      makeHistory('サラダチキン', 'preset_salad_chicken', DateTime(2026, 5, 3, 12)),
+      // 卵: 2回（最新 5/10 — バナナより新しい）
+      makeHistory('卵', '12004', DateTime(2026, 5, 1, 8)),
+      makeHistory('卵', '12004', DateTime(2026, 5, 10, 8)),
+      // バナナ: 2回（最新 5/5）
+      makeHistory('バナナ', '07107', DateTime(2026, 5, 4, 8)),
+      makeHistory('バナナ', '07107', DateTime(2026, 5, 5, 8)),
+      // 家庭料理: クリームシチュー（元は35番目）を2回、味噌汁（元は3番目）を1回
+      makeHistory(
+        'クリームシチュー',
+        'home_dish:クリームシチュー',
+        DateTime(2026, 5, 2, 19),
+      ),
+      makeHistory(
+        'クリームシチュー',
+        'home_dish:クリームシチュー',
+        DateTime(2026, 5, 4, 19),
+      ),
+      makeHistory('味噌汁', 'home_dish:味噌汁', DateTime(2026, 5, 10, 7)),
+    ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AddMealScreen(
+          foodDatabase: foodDb,
+          unitPresetDatabase: unitDb,
+          chainPresetDatabase: chainDb,
+          homeDishPresetDatabase: homeDishDb,
+          recentMeals: history,
+          customFoods: const [],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 「よく使う食品から選ぶ」の並びを検証
+    final basicWrap = find.byKey(const Key('quick_basic_presets_wrap'));
+    final basicLabels = tester
+        .widgetList<ActionChip>(
+          find.descendant(of: basicWrap, matching: find.byType(ActionChip)),
+        )
+        .map((chip) => (chip.label as Text).data!)
+        .toList();
+    expect(
+      basicLabels.take(5).toList(),
+      ['サラダチキン', '卵', 'バナナ', 'ごはん', '食パン'],
+    );
+
+    // 「家庭料理プリセット」の並びを検証（35番目のクリームシチューが先頭に浮上する）
+    final homeDishSection = find.byKey(const Key('home_dish_presets_section'));
+    final homeDishLabels = tester
+        .widgetList<ActionChip>(
+          find.descendant(
+            of: homeDishSection,
+            matching: find.byType(ActionChip),
+          ),
+        )
+        .map((chip) => (chip.label as Text).data!)
+        .toList();
+    expect(
+      homeDishLabels.take(4).toList(),
+      ['クリームシチュー', '味噌汁', 'キムチ鍋（1人前）', 'カレーライス'],
+    );
+  });
+
+  testWidgets('検索結果も使用回数→最近使った順で優先され、未記録の候補は従来順のまま後ろに並ぶ', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    Meal makeHistory(String name, String id, DateTime date) => Meal(
+      mealType: MealType.dinner,
+      foodName: name,
+      quantity: 100,
+      foodId: id,
+      date: date,
+      caloriesPer100g: 100,
+      proteinPer100g: 10,
+      fatPer100g: 2,
+      carbsPer100g: 10,
+    );
+
+    final history = [
+      // 寄せ鍋（JSONではキムチ鍋より後ろ）を2回記録
+      makeHistory('寄せ鍋（1人前）', 'home_dish:寄せ鍋（1人前）', DateTime(2026, 5, 1, 19)),
+      makeHistory('寄せ鍋（1人前）', 'home_dish:寄せ鍋（1人前）', DateTime(2026, 5, 2, 19)),
+    ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AddMealScreen(
+          foodDatabase: foodDb,
+          unitPresetDatabase: unitDb,
+          chainPresetDatabase: chainDb,
+          homeDishPresetDatabase: homeDishDb,
+          recentMeals: history,
+          customFoods: const [],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 「鍋」で検索すると、2回記録済みの「寄せ鍋（1人前）」が未記録の「キムチ鍋（1人前）」より上に来る
+    await tester.enterText(find.byType(TextField).first, '鍋');
+    await tester.pumpAndSettle();
+
+    final candidatesCard = find.byKey(const Key('food_search_candidates'));
+    final tileTitles = tester
+        .widgetList<ListTile>(
+          find.descendant(of: candidatesCard, matching: find.byType(ListTile)),
+        )
+        .map((tile) {
+          final row = tile.title! as Row;
+          final expanded = row.children.first as Expanded;
+          return (expanded.child as Text).data!;
+        })
+        .toList();
+
+    expect(tileTitles.first, '寄せ鍋（1人前）');
+    expect(tileTitles.indexOf('寄せ鍋（1人前）'), lessThan(tileTitles.indexOf('キムチ鍋（1人前）')));
+  });
+
+  testWidgets('検索未ヒット時に「推定してプリセットを作る」導線が出て、保存した推定プリセットで食事を記録できる', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final customStorage = CustomFoodStorage();
+    Meal? savedMeal;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: ElevatedButton(
+              onPressed: () async {
+                savedMeal = await Navigator.push<Meal>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => AddMealScreen(
+                      foodDatabase: foodDb,
+                      unitPresetDatabase: unitDb,
+                      chainPresetDatabase: chainDb,
+                      homeDishPresetDatabase: homeDishDb,
+                      dishTemplateDatabase: dishTemplateDb,
+                      customFoodStorage: customStorage,
+                      recentMeals: const [],
+                    ),
+                  ),
+                );
+              },
+              child: const Text('開く'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('開く'));
+    await tester.pumpAndSettle();
+
+    // 既存DB・プリセットにヒットしない料理名「にぎり寿司」を検索
+    await tester.enterText(find.byType(TextField).first, 'にぎり寿司');
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('food_search_candidates')), findsNothing);
+    expect(
+      find.byKey(const Key('search_empty_estimate_card')),
+      findsOneWidget,
+    );
+    expect(find.text('推定してプリセットを作る'), findsOneWidget);
+
+    // 導線をタップして推定画面へ遷移し、そのまま推定プリセットとして保存
+    await tester.tap(find.byKey(const Key('open_dish_estimation_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('料理名から推定プリセット作成'), findsOneWidget);
+    expect(find.text('レシピテンプレート（ローカル）'), findsOneWidget);
+
+    await tester.ensureVisible(
+      find.byKey(const Key('save_estimated_preset_button')),
+    );
+    await tester.tap(find.byKey(const Key('save_estimated_preset_button')));
+    await tester.pumpAndSettle();
+
+    // AddMealScreen へ戻り、推定プリセットが選択状態（推定バッジ付き）になっている
+    expect(
+      find.byKey(const Key('selected_custom_food_estimated_badge')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('カスタム食品（外食）'), findsOneWidget);
+
+    // そのまま保存すると食事記録として返る
+    await tester.ensureVisible(find.text('保存'));
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+
+    expect(savedMeal, isNotNull);
+    expect(savedMeal!.foodName, 'にぎり寿司');
+    expect(savedMeal!.calories, greaterThan(400));
+
+    // カスタム食品ストレージへ推定フラグ付きで保存されている
+    final stored = await customStorage.loadCustomFoods();
+    expect(stored.length, 1);
+    expect(stored.single.name, 'にぎり寿司');
+    expect(stored.single.isEstimated, isTrue);
+    expect(stored.single.category, CustomFoodCategory.eatingOut);
+  });
+
+  testWidgets('推定プリセットは検索・登録したカスタム食品（よく使う）・使用回数順に乗る', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+
+    final presetA = CustomFood.fromServing(
+      id: 'custom_est_a',
+      name: 'マイプロテイン',
+      servingGrams: 30,
+      caloriesPerServing: 120,
+      proteinPerServing: 24,
+      fatPerServing: 1.5,
+      carbsPerServing: 3,
+      servingLabel: '1杯',
+      category: CustomFoodCategory.product,
+      isEstimated: false,
+    );
+    final presetEstimated = CustomFood.fromServing(
+      id: 'custom_est_b',
+      name: '特製カルボナーラ',
+      servingGrams: 350,
+      caloriesPerServing: 720,
+      proteinPerServing: 26,
+      fatPerServing: 30,
+      carbsPerServing: 84,
+      servingLabel: '1人前',
+      category: CustomFoodCategory.eatingOut,
+      isEstimated: true,
+      estimateNote: 'ローカル推定（テンプレート）',
+    );
+
+    final history = [
+      Meal(
+        mealType: MealType.lunch,
+        foodName: presetEstimated.name,
+        quantity: 350,
+        foodId: presetEstimated.id,
+        date: DateTime(2026, 5, 2, 12),
+        caloriesPer100g: presetEstimated.caloriesPer100g,
+        proteinPer100g: presetEstimated.proteinPer100g,
+        fatPer100g: presetEstimated.fatPer100g,
+        carbsPer100g: presetEstimated.carbsPer100g,
+      ),
+      Meal(
+        mealType: MealType.dinner,
+        foodName: presetEstimated.name,
+        quantity: 350,
+        foodId: presetEstimated.id,
+        date: DateTime(2026, 5, 3, 19),
+        caloriesPer100g: presetEstimated.caloriesPer100g,
+        proteinPer100g: presetEstimated.proteinPer100g,
+        fatPer100g: presetEstimated.fatPer100g,
+        carbsPer100g: presetEstimated.carbsPer100g,
+      ),
+    ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AddMealScreen(
+          foodDatabase: foodDb,
+          unitPresetDatabase: unitDb,
+          chainPresetDatabase: chainDb,
+          homeDishPresetDatabase: homeDishDb,
+          recentMeals: history,
+          customFoods: [presetA, presetEstimated],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. 「登録したカスタム食品」セクションで使用回数の多い推定プリセットが先頭に来る
+    final customSection = find.byKey(
+      const Key('registered_custom_foods_section'),
+    );
+    final customChipLabels = tester
+        .widgetList<ActionChip>(
+          find.descendant(of: customSection, matching: find.byType(ActionChip)),
+        )
+        .map((chip) => (chip.label as Text).data!)
+        .toList();
+    expect(customChipLabels, ['特製カルボナーラ', 'マイプロテイン']);
+
+    // 2. 検索結果にも推定バッジ・カテゴリ付きで表示される
+    await tester.enterText(find.byType(TextField).first, '特製カルボナーラ');
+    await tester.pumpAndSettle();
+
+    final candidatesCard = find.byKey(const Key('food_search_candidates'));
+    expect(candidatesCard, findsOneWidget);
+    expect(
+      find.descendant(of: candidatesCard, matching: find.text('特製カルボナーラ')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: candidatesCard, matching: find.text('推定')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: candidatesCard, matching: find.textContaining('外食・推定')),
+      findsOneWidget,
+    );
   });
 }

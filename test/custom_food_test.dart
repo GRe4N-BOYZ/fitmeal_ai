@@ -39,6 +39,90 @@ void main() {
       );
     });
 
+    test('convertPer100gToServing で100gあたりを1食分あたりへ換算でき、往復も一致する', () {
+      // ミセルミックスプロテイン（1食40g、100gあたり 352.5kcal / P56 / F2 / C30.25）
+      expect(
+        convertPer100gToServing(valuePer100g: 352.5, servingGrams: 40),
+        141.0,
+      );
+      expect(
+        convertPer100gToServing(valuePer100g: 56.0, servingGrams: 40),
+        22.4,
+      );
+      expect(
+        convertPer100gToServing(valuePer100g: 2.0, servingGrams: 40),
+        0.8,
+      );
+      expect(
+        convertPer100gToServing(valuePer100g: 30.25, servingGrams: 40),
+        12.1,
+      );
+
+      // 100gへ戻しても元の値と一致する
+      expect(convertServingToPer100g(value: 141.0, servingGrams: 40), 352.5);
+      expect(convertServingToPer100g(value: 22.4, servingGrams: 40), 56.0);
+      expect(convertServingToPer100g(value: 0.8, servingGrams: 40), 2.0);
+      expect(convertServingToPer100g(value: 12.1, servingGrams: 40), 30.25);
+
+      expect(
+        () => convertPer100gToServing(valuePer100g: 100, servingGrams: 0),
+        throwsArgumentError,
+      );
+    });
+
+    test('validatePer100gNutrition は正常範囲・境界値では警告を出さず、異常値で警告を返す', () {
+      // 正常なプロテイン（P+F+C = 88.25g <= 100g、352.5kcal <= 900kcal）
+      expect(
+        validatePer100gNutrition(
+          caloriesPer100g: 352.5,
+          proteinPer100g: 56.0,
+          fatPer100g: 2.0,
+          carbsPer100g: 30.25,
+        ),
+        isEmpty,
+      );
+
+      // 境界値（純粋な油: 900kcal / F100g）は警告しない
+      expect(
+        validatePer100gNutrition(
+          caloriesPer100g: 900.0,
+          proteinPer100g: 0.0,
+          fatPer100g: 100.0,
+          carbsPer100g: 0.0,
+        ),
+        isEmpty,
+      );
+
+      // 二重換算の症状相当（881.25kcal / P140 / F5 / C75.75 → P+F+C = 220.75g > 100g）
+      final macroWarnings = validatePer100gNutrition(
+        caloriesPer100g: 881.25,
+        proteinPer100g: 140.0,
+        fatPer100g: 5.0,
+        carbsPer100g: 75.75,
+      );
+      expect(macroWarnings.length, 1);
+      expect(macroWarnings.first, contains('100g超'));
+
+      // カロリー900kcal超のみ
+      final kcalWarnings = validatePer100gNutrition(
+        caloriesPer100g: 950.0,
+        proteinPer100g: 0.0,
+        fatPer100g: 100.0,
+        carbsPer100g: 0.0,
+      );
+      expect(kcalWarnings.length, 1);
+      expect(kcalWarnings.first, contains('900kcal超'));
+
+      // 両方超過
+      final bothWarnings = validatePer100gNutrition(
+        caloriesPer100g: 950.0,
+        proteinPer100g: 60.0,
+        fatPer100g: 30.0,
+        carbsPer100g: 20.0,
+      );
+      expect(bothWarnings.length, 2);
+    });
+
     test('CustomFood.fromServing で1食分入力から100gあたり保存モデルを生成し、戻し計算も一致する', () {
       final protein = CustomFood.fromServing(
         id: 'custom_1',
@@ -97,6 +181,54 @@ void main() {
       expect(restored.servingGrams, original.servingGrams);
       expect(restored.servingLabel, original.servingLabel);
       expect(restored.isPreset, isFalse);
+      expect(restored.category, CustomFoodCategory.product);
+      expect(restored.isEstimated, isFalse);
+      expect(restored.estimateNote, isNull);
+    });
+
+    test('カテゴリ・推定フラグ・推定メモの往復と旧形式JSONの後方互換読み込みができる', () {
+      // 新フィールド付きの推定プリセット
+      final estimated = CustomFood.fromServing(
+        id: 'custom_est_1',
+        name: 'カルボナーラ',
+        servingGrams: 350,
+        caloriesPerServing: 700,
+        proteinPerServing: 24.5,
+        fatPerServing: 28.0,
+        carbsPerServing: 84.0,
+        servingLabel: '1人前',
+        category: CustomFoodCategory.eatingOut,
+        isEstimated: true,
+        estimateNote: 'ローカル推定（テンプレート）',
+      );
+
+      final restored = CustomFood.fromMap(estimated.toMap());
+      expect(restored.category, CustomFoodCategory.eatingOut);
+      expect(restored.isEstimated, isTrue);
+      expect(restored.estimateNote, 'ローカル推定（テンプレート）');
+      expect(restored.caloriesPer100g, 200.0);
+
+      // 旧バージョン保存形式（category / isEstimated / estimateNote キーなし）
+      final legacy = CustomFood.fromMap(const {
+        'id': 'custom_legacy',
+        'name': '旧データ食品',
+        'caloriesPer100g': 250,
+        'proteinPer100g': 20,
+        'fatPer100g': 5,
+        'carbsPer100g': 30,
+        'barcode': null,
+        'servingGrams': 100,
+        'servingLabel': '1食分',
+      });
+      expect(legacy.category, CustomFoodCategory.product);
+      expect(legacy.isEstimated, isFalse);
+      expect(legacy.estimateNote, isNull);
+
+      // upsertCustomFoodInList でもカテゴリ・推定フラグが維持される
+      final upserted = upsertCustomFoodInList(const [], estimated);
+      expect(upserted.single.category, CustomFoodCategory.eatingOut);
+      expect(upserted.single.isEstimated, isTrue);
+      expect(upserted.single.estimateNote, 'ローカル推定（テンプレート）');
     });
 
     test('定番商品プリセット（ホエイプロテイン、サラダチキン、ギリシャヨーグルト等）が定義されている', () {

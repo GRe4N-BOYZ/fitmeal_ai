@@ -68,6 +68,8 @@ flutter:
     - assets/foods.json
     - assets/units.json
     - assets/chain_presets.json
+    - assets/home_dish_presets.json
+    - assets/dish_templates.json
 
   # To add assets to your application, add an assets section, like this:
   # assets:

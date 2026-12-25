@@ -28,6 +28,9 @@ class MealEditSheet extends StatefulWidget {
   /// 重量未公表の外食プリセット記録を「食分」基準で編集するための参照（該当しなければ null）。
   final ChainPreset? matchedChainPreset;
 
+  /// 推定値のプリセット（家庭料理・一部外食など）かどうか。
+  final bool isEstimated;
+
   /// 食品に紐づく単位候補（あればタップで量を再選択できる）。
   final List<UnitOption> unitOptions;
 
@@ -38,6 +41,7 @@ class MealEditSheet extends StatefulWidget {
     super.key,
     required this.initialMeal,
     this.matchedChainPreset,
+    this.isEstimated = false,
     this.unitOptions = const [],
     this.amountLevels = const [
       AmountLevel(label: '少なめ', factor: 0.7),
@@ -254,7 +258,8 @@ class _MealEditSheetState extends State<MealEditSheet> {
                               style: textTheme.titleLarge,
                             ),
                           ),
-                          if (widget.matchedChainPreset?.estimated == true) ...[
+                          if (widget.isEstimated ||
+                              widget.matchedChainPreset?.estimated == true) ...[
                             const SizedBox(width: 8),
                             Container(
                               padding: const EdgeInsets.symmetric(

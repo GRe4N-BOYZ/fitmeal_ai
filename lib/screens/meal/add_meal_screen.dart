@@ -4,11 +4,17 @@ import '../../core/theme.dart';
 import '../../models/chain_preset.dart';
 import '../../models/custom_food.dart';
 import '../../models/food.dart';
+import '../../models/home_dish_preset.dart';
 import '../../models/meal.dart';
 import '../../models/unit_preset.dart';
 import '../../services/chain_preset_database.dart';
 import '../../services/custom_food_storage.dart';
+import '../../services/dish_estimation_service.dart';
 import '../../services/food_database.dart';
+import '../../services/food_usage.dart';
+import '../../services/gemini_dish_estimation_service.dart';
+import '../../services/gemini_settings_storage.dart';
+import '../../services/home_dish_preset_database.dart';
 import '../../services/meal_storage.dart';
 import '../../services/nutrition_ocr_parser.dart';
 import '../../services/nutrition_ocr_service.dart';
@@ -17,11 +23,13 @@ import '../../services/unit_preset_database.dart';
 import 'add_custom_food_screen.dart';
 import 'barcode_scanner_screen.dart';
 import 'custom_food_list_screen.dart';
+import 'dish_estimation_screen.dart';
 
-/// 検索候補の出所（成分表・カスタム食品・定番商品・外食プリセットを区別して表示するため）。
+/// 検索候補の出所（成分表・カスタム食品・定番商品・家庭料理・外食プリセットを区別して表示するため）。
 enum _SearchCandidateSource {
   customFood('カスタム'),
   productPreset('定番商品'),
+  homeDishPreset('家庭料理'),
   chainPreset('外食'),
   foodDatabase('成分表');
 
@@ -33,6 +41,7 @@ enum _SearchCandidateSource {
 class _FoodSearchCandidate {
   final Food food;
   final CustomFood? customFood;
+  final HomeDishPreset? homeDishPreset;
   final ChainPreset? chainPreset;
   final _SearchCandidateSource source;
 
@@ -40,7 +49,20 @@ class _FoodSearchCandidate {
     required this.food,
     required this.source,
     this.customFood,
+    this.homeDishPreset,
     this.chainPreset,
+  });
+}
+
+class _QuickFoodEntry {
+  final String label;
+  final FoodUsageStat? usage;
+  final VoidCallback onPressed;
+
+  const _QuickFoodEntry({
+    required this.label,
+    required this.usage,
+    required this.onPressed,
   });
 }
 
@@ -48,6 +70,7 @@ class AddMealScreen extends StatefulWidget {
   final FoodDatabase? foodDatabase;
   final UnitPresetDatabase? unitPresetDatabase;
   final ChainPresetDatabase? chainPresetDatabase;
+  final HomeDishPresetDatabase? homeDishPresetDatabase;
 
   /// スロットから渡される初期の食事区分。未指定時は現在時刻から自動判定する。
   final MealType? initialMealType;
@@ -63,6 +86,9 @@ class AddMealScreen extends StatefulWidget {
 
   final CustomFoodStorage? customFoodStorage;
   final OpenFoodFactsService? openFoodFactsService;
+  final DishTemplateDatabase? dishTemplateDatabase;
+  final GeminiSettingsStorage? geminiSettingsStorage;
+  final GeminiDishEstimationService? geminiService;
 
   /// テストからバーコード読取を差し替えられるコールバック。
   final Future<String?> Function(BuildContext context)? onScanBarcode;
@@ -75,12 +101,16 @@ class AddMealScreen extends StatefulWidget {
     this.foodDatabase,
     this.unitPresetDatabase,
     this.chainPresetDatabase,
+    this.homeDishPresetDatabase,
     this.initialMealType,
     this.initialDateTime,
     this.recentMeals,
     this.customFoods,
     this.customFoodStorage,
     this.openFoodFactsService,
+    this.dishTemplateDatabase,
+    this.geminiSettingsStorage,
+    this.geminiService,
     this.onScanBarcode,
     this.onScanOcr,
   });
@@ -96,6 +126,8 @@ class _AddMealScreenState extends State<AddMealScreen> {
     AmountLevel(label: '多め', factor: 1.3),
   ];
 
+  static const int _initialHomeDishVisibleCount = 12;
+
   final TextEditingController foodController = TextEditingController();
   final TextEditingController quantityController = TextEditingController();
   final MealStorage mealStorage = MealStorage();
@@ -108,9 +140,14 @@ class _AddMealScreenState extends State<AddMealScreen> {
   FoodDatabase? foodDb;
   UnitPresetDatabase? unitDb;
   ChainPresetDatabase? chainDb;
+  HomeDishPresetDatabase? homeDishDb;
   Food? selectedFood;
   CustomFood? selectedCustomFood;
   ChainPreset? selectedChainPreset;
+  HomeDishPreset? selectedHomeDishPreset;
+
+  // 「よく使う食品」内の家庭料理プリセット全件展開フラグ
+  bool _showAllHomeDishes = false;
 
   // 「よく使う食品」内の外食チェーン絞り込み（null のときは各チェーン代表メニューを表示）
   String? selectedQuickChain;
@@ -120,6 +157,7 @@ class _AddMealScreenState extends State<AddMealScreen> {
 
   List<_FoodSearchCandidate> candidates = [];
   List<Meal> recentMeals = [];
+  FoodUsageSummary foodUsage = const FoodUsageSummary.empty();
   List<CustomFood> customFoods = [];
   bool _isBarcodeLookupRunning = false;
 
@@ -164,6 +202,7 @@ class _AddMealScreenState extends State<AddMealScreen> {
         inferMealType(widget.initialDateTime ?? DateTime.now());
 
     if (widget.recentMeals != null) {
+      foodUsage = aggregateFoodUsage(widget.recentMeals!);
       recentMeals = extractRecentUniqueMeals(widget.recentMeals!);
     } else {
       _loadRecentMeals();
@@ -201,6 +240,7 @@ class _AddMealScreenState extends State<AddMealScreen> {
           if (selectedFood != null &&
               selectedCustomFood == null &&
               selectedChainPreset == null &&
+              selectedHomeDishPreset == null &&
               unitOptions.isEmpty) {
             _applyDefaultUnitFor(selectedFood!, db);
           }
@@ -228,6 +268,27 @@ class _AddMealScreenState extends State<AddMealScreen> {
         // アセット未同梱のテスト環境等では外食プリセットなしとして継続する
       });
     }
+
+    if (widget.homeDishPresetDatabase != null) {
+      homeDishDb = widget.homeDishPresetDatabase;
+    } else {
+      HomeDishPresetDatabase.load().then((db) {
+        if (!mounted) {
+          return;
+        }
+        setState(() {
+          homeDishDb = db;
+          final query = foodController.text.trim();
+          if (selectedFood == null &&
+              selectedRecentMeal == null &&
+              query.isNotEmpty) {
+            candidates = _buildSearchCandidates(query);
+          }
+        });
+      }).catchError((_) {
+        // アセット未同梱のテスト環境等では家庭料理プリセットなしとして継続する
+      });
+    }
   }
 
   Future<void> _loadRecentMeals() async {
@@ -237,7 +298,14 @@ class _AddMealScreenState extends State<AddMealScreen> {
         return;
       }
       setState(() {
+        foodUsage = aggregateFoodUsage(loaded);
         recentMeals = extractRecentUniqueMeals(loaded);
+        final query = foodController.text.trim();
+        if (selectedFood == null &&
+            selectedRecentMeal == null &&
+            query.isNotEmpty) {
+          candidates = _buildSearchCandidates(query);
+        }
       });
     } catch (_) {
       // テスト環境などで SharedPreferences が未初期化の場合は履歴なしとして扱う
@@ -274,6 +342,7 @@ class _AddMealScreenState extends State<AddMealScreen> {
       selectedFood = null;
       selectedCustomFood = null;
       selectedChainPreset = null;
+      selectedHomeDishPreset = null;
       selectedRecentMeal = null;
       unitOptions = [];
       selectedUnit = null;
@@ -289,14 +358,25 @@ class _AddMealScreenState extends State<AddMealScreen> {
     });
   }
 
-  /// カスタム食品・定番商品プリセット・外食プリセット・食品成分表を混ぜた検索候補を組み立てる。
-  /// ユーザーが登録したカスタム食品を先頭に出し、出典バッジで区別できるようにする。
+  FoodUsageStat? _usageForCandidate(_FoodSearchCandidate candidate) {
+    return foodUsage.lookup(
+      foodId: candidate.food.id,
+      foodName: candidate.food.name,
+    );
+  }
+
+  /// カスタム食品・定番商品・家庭料理・外食プリセット・食品成分表を混ぜた検索候補を組み立てる。
+  /// 使用履歴のある食品を使用回数→最近使った順で優先し、未記録の食品は従来順のまま後ろに置く。
   List<_FoodSearchCandidate> _buildSearchCandidates(String query) {
     final results = <_FoodSearchCandidate>[];
     final seenCustomNames = <String>{};
 
     // 1. ユーザー登録のカスタム食品
-    for (final custom in searchCustomFoods(customFoods, query).take(4)) {
+    final matchedCustoms = sortByFoodUsage(
+      searchCustomFoods(customFoods, query),
+      getUsage: (c) => foodUsage.lookup(foodId: c.id, foodName: c.name),
+    );
+    for (final custom in matchedCustoms.take(4)) {
       seenCustomNames.add(custom.name);
       results.add(
         _FoodSearchCandidate(
@@ -308,7 +388,11 @@ class _AddMealScreenState extends State<AddMealScreen> {
     }
 
     // 2. 市販定番商品プリセット（同名カスタム食品がある場合は重複を避ける）
-    for (final preset in searchCustomFoods(defaultProductPresets, query)) {
+    final matchedProducts = sortByFoodUsage(
+      searchCustomFoods(defaultProductPresets, query),
+      getUsage: (p) => foodUsage.lookup(foodId: p.id, foodName: p.name),
+    );
+    for (final preset in matchedProducts) {
       if (seenCustomNames.contains(preset.name)) {
         continue;
       }
@@ -321,10 +405,32 @@ class _AddMealScreenState extends State<AddMealScreen> {
       );
     }
 
-    // 3. 外食チェーンプリセット（チェーン名検索時に全メニューが出るよう最大8件まで表示）
+    // 3. 家庭料理プリセット（全品推定値）
+    final homeDish = homeDishDb;
+    if (homeDish != null) {
+      final matchedHomeDishes = sortByFoodUsage(
+        homeDish.search(query),
+        getUsage: (p) => foodUsage.lookup(foodId: p.id, foodName: p.name),
+      );
+      for (final preset in matchedHomeDishes.take(8)) {
+        results.add(
+          _FoodSearchCandidate(
+            food: preset.toFood(),
+            homeDishPreset: preset,
+            source: _SearchCandidateSource.homeDishPreset,
+          ),
+        );
+      }
+    }
+
+    // 4. 外食チェーンプリセット（チェーン名検索時に全メニューが出るよう最大8件まで表示）
     final chain = chainDb;
     if (chain != null) {
-      for (final preset in chain.search(query).take(8)) {
+      final matchedChains = sortByFoodUsage(
+        chain.search(query),
+        getUsage: (p) => foodUsage.lookup(foodId: p.id, foodName: p.name),
+      );
+      for (final preset in matchedChains.take(8)) {
         results.add(
           _FoodSearchCandidate(
             food: preset.toFood(),
@@ -335,11 +441,15 @@ class _AddMealScreenState extends State<AddMealScreen> {
       }
     }
 
-    // 4. 日本食品標準成分表
+    // 5. 日本食品標準成分表
     final db = foodDb;
     if (db != null) {
       final remaining = (12 - results.length).clamp(4, 8);
-      for (final food in db.search(query).take(remaining)) {
+      final matchedFoods = sortByFoodUsage(
+        db.search(query),
+        getUsage: (f) => foodUsage.lookup(foodId: f.id, foodName: f.name),
+      );
+      for (final food in matchedFoods.take(remaining)) {
         results.add(
           _FoodSearchCandidate(
             food: food,
@@ -349,7 +459,8 @@ class _AddMealScreenState extends State<AddMealScreen> {
       }
     }
 
-    return results;
+    // 全ソースを横断して「使用回数→最終使用日時」で優先し、未記録は従来順を維持する
+    return sortByFoodUsage(results, getUsage: _usageForCandidate);
   }
 
   void _clearFoodSelection() {
@@ -359,6 +470,7 @@ class _AddMealScreenState extends State<AddMealScreen> {
       selectedFood = null;
       selectedCustomFood = null;
       selectedChainPreset = null;
+      selectedHomeDishPreset = null;
       selectedRecentMeal = null;
       candidates = [];
       unitOptions = [];
@@ -372,6 +484,7 @@ class _AddMealScreenState extends State<AddMealScreen> {
       selectedFood = food;
       selectedCustomFood = null;
       selectedChainPreset = null;
+      selectedHomeDishPreset = null;
       selectedRecentMeal = null;
       foodController.text = displayName ?? food.name;
       candidates = [];
@@ -394,6 +507,7 @@ class _AddMealScreenState extends State<AddMealScreen> {
       selectedFood = customFood.toFood();
       selectedCustomFood = customFood;
       selectedChainPreset = null;
+      selectedHomeDishPreset = null;
       selectedRecentMeal = null;
       foodController.text = customFood.name;
       candidates = [];
@@ -414,6 +528,27 @@ class _AddMealScreenState extends State<AddMealScreen> {
     });
   }
 
+  /// 家庭料理プリセットを「1人前」基準で選択状態にする。
+  /// 1人前の目安重量と量感（少なめ/ふつう/多め）で登録できる。
+  void _selectHomeDishPreset(HomeDishPreset preset) {
+    setState(() {
+      selectedFood = preset.toFood();
+      selectedCustomFood = null;
+      selectedChainPreset = null;
+      selectedHomeDishPreset = preset;
+      selectedRecentMeal = null;
+      foodController.text = preset.name;
+      candidates = [];
+
+      final option = preset.unitOption;
+      unitOptions = [option];
+      selectedUnit = option;
+      selectedAmountLevel = _defaultAmountLevel;
+      final grams = option.applyFactor(selectedAmountLevel!.factor);
+      quantityController.text = _formatGrams(grams);
+    });
+  }
+
   /// 外食チェーンプリセットを「1食分」基準で選択状態にする。
   /// 重量あり品目（ケンタッキー等）は 1食分グラムを、重量なし品目は「1食分」の食分数を入力欄にセットする。
   void _selectChainPreset(ChainPreset preset) {
@@ -421,6 +556,7 @@ class _AddMealScreenState extends State<AddMealScreen> {
       selectedFood = preset.toFood();
       selectedCustomFood = null;
       selectedChainPreset = preset;
+      selectedHomeDishPreset = null;
       selectedRecentMeal = null;
       foodController.text = preset.name;
       candidates = [];
@@ -447,6 +583,11 @@ class _AddMealScreenState extends State<AddMealScreen> {
         _selectCustomFood(matchedCustom);
         return;
       }
+      final matchedHomeDish = homeDishDb?.byId(meal.foodId!);
+      if (matchedHomeDish != null) {
+        _selectHomeDishPreset(matchedHomeDish);
+        return;
+      }
       final matchedChain = chainDb?.byId(meal.foodId!);
       if (matchedChain != null) {
         _selectChainPreset(matchedChain);
@@ -464,6 +605,7 @@ class _AddMealScreenState extends State<AddMealScreen> {
       selectedFood = null;
       selectedCustomFood = null;
       selectedChainPreset = null;
+      selectedHomeDishPreset = null;
       selectedRecentMeal = meal;
       foodController.text = meal.foodName;
       quantityController.clear();
@@ -511,6 +653,33 @@ class _AddMealScreenState extends State<AddMealScreen> {
       customFoods = upsertCustomFoodInList(customFoods, registered);
     });
     _selectCustomFood(registered);
+  }
+
+  /// 検索にヒットしなかった料理名から推定プリセット作成画面を開き、
+  /// 保存されたカスタム食品を一覧へ反映してそのまま選択状態にする。
+  Future<void> _openDishEstimation(String dishName) async {
+    final estimated = await Navigator.push<CustomFood>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => DishEstimationScreen(
+          initialDishName: dishName,
+          foodDatabase: foodDb,
+          dishTemplateDatabase: widget.dishTemplateDatabase,
+          customFoodStorage: customFoodStorage,
+          geminiSettingsStorage: widget.geminiSettingsStorage,
+          geminiService: widget.geminiService,
+        ),
+      ),
+    );
+
+    if (estimated == null || !mounted) {
+      return;
+    }
+
+    setState(() {
+      customFoods = upsertCustomFoodInList(customFoods, estimated);
+    });
+    _selectCustomFood(estimated);
   }
 
   /// カスタム食品の管理（編集・削除）画面を開き、戻ったときに最新の一覧を反映する。
@@ -662,7 +831,7 @@ class _AddMealScreenState extends State<AddMealScreen> {
         initialBarcode: code,
         initialProduct: product,
         initialNotice:
-            'バーコード（$code）の商品情報を自動入力しました。内容を確認してから登録してください。',
+            'バーコード（$code）の商品情報を100gあたりで自動入力しました。内容を確認してから登録してください。',
       );
       return;
     }
@@ -816,6 +985,9 @@ class _AddMealScreenState extends State<AddMealScreen> {
       case _SearchCandidateSource.productPreset:
         bgColor = colorScheme.secondaryContainer;
         fgColor = colorScheme.onSecondaryContainer;
+      case _SearchCandidateSource.homeDishPreset:
+        bgColor = AppColors.calories.withValues(alpha: 0.14);
+        fgColor = AppColors.calories;
       case _SearchCandidateSource.chainPreset:
         bgColor = colorScheme.tertiaryContainer;
         fgColor = colorScheme.onTertiaryContainer;
@@ -946,7 +1118,13 @@ class _AddMealScreenState extends State<AddMealScreen> {
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            children: customFoods
+            children: sortByFoodUsage(
+              customFoods,
+              getUsage: (food) => foodUsage.lookup(
+                foodId: food.id,
+                foodName: food.name,
+              ),
+            )
                 .take(8)
                 .map(
                   (food) => ActionChip(
@@ -962,6 +1140,42 @@ class _AddMealScreenState extends State<AddMealScreen> {
     );
   }
 
+  /// 外食チェーンプリセットの表示一覧を組み立てる。
+  /// チェーン未絞り込み時は履歴のある品目を代表メニューより前に優先表示し、未記録は従来順を保つ。
+  List<ChainPreset> _buildVisibleChainPresets(ChainPresetDatabase chain) {
+    if (selectedQuickChain != null) {
+      return sortByFoodUsage(
+        chain.byChain(selectedQuickChain!),
+        getUsage: (preset) => foodUsage.lookup(
+          foodId: preset.id,
+          foodName: preset.name,
+        ),
+      );
+    }
+
+    final merged = <ChainPreset>[];
+    final seenIds = <String>{};
+    for (final preset in chain.items) {
+      final usage = foodUsage.lookup(foodId: preset.id, foodName: preset.name);
+      if (usage != null && seenIds.add(preset.id)) {
+        merged.add(preset);
+      }
+    }
+    for (final rep in chain.representativeItems) {
+      if (seenIds.add(rep.id)) {
+        merged.add(rep);
+      }
+    }
+
+    return sortByFoodUsage(
+      merged,
+      getUsage: (preset) => foodUsage.lookup(
+        foodId: preset.id,
+        foodName: preset.name,
+      ),
+    );
+  }
+
   Widget _buildQuickPresets() {
     if (selectedFood != null ||
         selectedRecentMeal != null ||
@@ -972,17 +1186,59 @@ class _AddMealScreenState extends State<AddMealScreen> {
     final db = unitDb;
     final hasFoodDbPresets =
         foodDb != null && db != null && db.presets.isNotEmpty;
+    final homeDish = homeDishDb;
+    final hasHomeDishPresets = homeDish != null && homeDish.items.isNotEmpty;
     final chain = chainDb;
     final hasChainPresets = chain != null && chain.items.isNotEmpty;
-    if (!hasFoodDbPresets && defaultProductPresets.isEmpty && !hasChainPresets) {
+    if (!hasFoodDbPresets &&
+        defaultProductPresets.isEmpty &&
+        !hasHomeDishPresets &&
+        !hasChainPresets) {
       return const SizedBox.shrink();
     }
 
     final textTheme = Theme.of(context).textTheme;
+    final quickEntries = <_QuickFoodEntry>[
+      if (hasFoodDbPresets)
+        ...db.presets.map(
+          (preset) => _QuickFoodEntry(
+            label: preset.label,
+            usage: foodUsage.lookup(
+              foodId: preset.foodId,
+              foodName: preset.label,
+              fallbackFoodName: preset.foodName,
+            ),
+            onPressed: () => _selectPreset(preset),
+          ),
+        ),
+      // 市販定番商品プリセット（一般的な代表値）
+      ...defaultProductPresets.map(
+        (product) => _QuickFoodEntry(
+          label: product.name,
+          usage: foodUsage.lookup(foodId: product.id, foodName: product.name),
+          onPressed: () => _selectCustomFood(product),
+        ),
+      ),
+    ];
+    final sortedQuickEntries = sortByFoodUsage(
+      quickEntries,
+      getUsage: (entry) => entry.usage,
+    );
+
+    final sortedHomeDishPresets = hasHomeDishPresets
+        ? sortByFoodUsage(
+            homeDish.items,
+            getUsage: (preset) => foodUsage.lookup(
+              foodId: preset.id,
+              foodName: preset.name,
+            ),
+          )
+        : const <HomeDishPreset>[];
+    final visibleHomeDishPresets = _showAllHomeDishes
+        ? sortedHomeDishPresets
+        : sortedHomeDishPresets.take(_initialHomeDishVisibleCount).toList();
     final visibleChainPresets = hasChainPresets
-        ? (selectedQuickChain != null
-              ? chain.byChain(selectedQuickChain!)
-              : chain.representativeItems)
+        ? _buildVisibleChainPresets(chain)
         : const <ChainPreset>[];
 
     return Padding(
@@ -997,25 +1253,79 @@ class _AddMealScreenState extends State<AddMealScreen> {
           ),
           const SizedBox(height: 8),
           Wrap(
+            key: const Key('quick_basic_presets_wrap'),
             spacing: 8,
             runSpacing: 8,
-            children: [
-              if (hasFoodDbPresets)
-                ...db.presets.map(
-                  (preset) => ActionChip(
-                    label: Text(preset.label),
-                    onPressed: () => _selectPreset(preset),
+            children: sortedQuickEntries
+                .map(
+                  (entry) => ActionChip(
+                    label: Text(entry.label),
+                    onPressed: entry.onPressed,
                   ),
-                ),
-              // 市販定番商品プリセット（一般的な代表値）
-              ...defaultProductPresets.map(
-                (product) => ActionChip(
-                  label: Text(product.name),
-                  onPressed: () => _selectCustomFood(product),
-                ),
-              ),
-            ],
+                )
+                .toList(),
           ),
+          if (hasHomeDishPresets) ...[
+            const SizedBox(height: 14),
+            Column(
+              key: const Key('home_dish_presets_section'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      "家庭料理プリセット",
+                      style: textTheme.bodySmall,
+                    ),
+                    const SizedBox(width: 6),
+                    _buildEstimatedBadge(
+                      key: const Key('home_dish_section_estimated_badge'),
+                    ),
+                    const Spacer(),
+                    if (homeDish.items.length > _initialHomeDishVisibleCount)
+                      TextButton(
+                        key: const Key('toggle_all_home_dishes_button'),
+                        onPressed: () {
+                          setState(() {
+                            _showAllHomeDishes = !_showAllHomeDishes;
+                          });
+                        },
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: Text(
+                          _showAllHomeDishes
+                              ? '折りたたむ'
+                              : 'すべて表示（${homeDish.items.length}品）',
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: visibleHomeDishPresets
+                      .map(
+                        (preset) => ActionChip(
+                          avatar: const Icon(
+                            Icons.soup_kitchen_outlined,
+                            size: 16,
+                          ),
+                          label: Text(preset.name),
+                          onPressed: () => _selectHomeDishPreset(preset),
+                        ),
+                      )
+                      .toList(),
+                ),
+              ],
+            ),
+          ],
           if (hasChainPresets) ...[
             const SizedBox(height: 14),
             Text(
@@ -1139,8 +1449,59 @@ class _AddMealScreenState extends State<AddMealScreen> {
     final food = selectedFood;
     final recent = selectedRecentMeal;
     final chain = selectedChainPreset;
+    final homeDish = selectedHomeDishPreset;
     if (food == null && recent == null) {
       return const SizedBox.shrink();
+    }
+
+    if (homeDish != null) {
+      return Padding(
+        key: const Key('selected_home_dish_preset_info'),
+        padding: const EdgeInsets.only(top: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(
+                  '家庭料理プリセット',
+                  style: textTheme.labelSmall?.copyWith(
+                    color: Theme.of(context).colorScheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (homeDish.estimated) ...[
+                  const SizedBox(width: 6),
+                  _buildEstimatedBadge(
+                    key: const Key('selected_home_dish_estimated_badge'),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 2),
+            Text(
+              "1人前(${_formatGrams(homeDish.servingGrams)}g)あたり: "
+              "${homeDish.calories.toStringAsFixed(0)} kcal / "
+              "P ${homeDish.protein.toStringAsFixed(1)} g / "
+              "F ${homeDish.fat.toStringAsFixed(1)} g / "
+              "C ${homeDish.carbs.toStringAsFixed(1)} g",
+              style: textTheme.bodySmall,
+            ),
+            if (homeDish.estimated &&
+                homeDish.estimateNote != null &&
+                homeDish.estimateNote!.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(
+                '※ ${homeDish.estimateNote!}',
+                key: const Key('selected_home_dish_estimate_note'),
+                style: textTheme.labelSmall?.copyWith(
+                  color: AppColors.fat,
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
     }
 
     if (chain != null) {
@@ -1204,7 +1565,9 @@ class _AddMealScreenState extends State<AddMealScreen> {
     final custom = selectedCustomFood;
     final sourceLabel = custom == null
         ? null
-        : (custom.isPreset ? '定番商品（代表値）' : 'カスタム食品');
+        : (custom.isPreset
+              ? '定番商品（代表値）'
+              : 'カスタム食品（${custom.category.label}）');
 
     return Padding(
       padding: const EdgeInsets.only(top: 8),
@@ -1212,12 +1575,22 @@ class _AddMealScreenState extends State<AddMealScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (sourceLabel != null) ...[
-            Text(
-              sourceLabel,
-              style: textTheme.labelSmall?.copyWith(
-                color: Theme.of(context).colorScheme.primary,
-                fontWeight: FontWeight.w600,
-              ),
+            Row(
+              children: [
+                Text(
+                  sourceLabel,
+                  style: textTheme.labelSmall?.copyWith(
+                    color: Theme.of(context).colorScheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (custom?.isEstimated == true) ...[
+                  const SizedBox(width: 6),
+                  _buildEstimatedBadge(
+                    key: const Key('selected_custom_food_estimated_badge'),
+                  ),
+                ],
+              ],
             ),
             const SizedBox(height: 2),
           ],
@@ -1228,6 +1601,17 @@ class _AddMealScreenState extends State<AddMealScreen> {
             "C ${carbs?.toStringAsFixed(1) ?? '-'} g",
             style: textTheme.bodySmall,
           ),
+          if (custom?.isEstimated == true &&
+              custom?.estimateNote != null &&
+              custom!.estimateNote!.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(
+              '※ ${custom.estimateNote!}',
+              style: textTheme.labelSmall?.copyWith(
+                color: AppColors.fat,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1289,7 +1673,9 @@ class _AddMealScreenState extends State<AddMealScreen> {
                       style: textTheme.titleSmall,
                     ),
                   ),
-                  if (selectedChainPreset?.estimated == true)
+                  if (selectedChainPreset?.estimated == true ||
+                      selectedHomeDishPreset?.estimated == true ||
+                      selectedCustomFood?.isEstimated == true)
                     _buildEstimatedBadge(),
                 ],
               ),
@@ -1376,7 +1762,7 @@ class _AddMealScreenState extends State<AddMealScreen> {
               controller: foodController,
               onChanged: _onFoodChanged,
               decoration: InputDecoration(
-                hintText: "食品を検索（例：鶏むね肉、マック、ケンタッキー）",
+                hintText: "食品を検索（例：鶏むね肉、キムチ鍋、マック）",
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: foodController.text.isNotEmpty
                     ? IconButton(
@@ -1395,23 +1781,47 @@ class _AddMealScreenState extends State<AddMealScreen> {
                 child: Column(
                   children: candidates
                       .map((candidate) {
+                        final custom = candidate.customFood;
                         final chain = candidate.chainPreset;
-                        final subtitleText = chain != null
-                            ? (chain.hasServingGrams
-                                  ? '1食分(${_formatGrams(chain.servingGrams!)}g) '
-                                        '${chain.calories.toStringAsFixed(0)} kcal'
-                                        '${chain.estimated ? '（PFC推定）' : ''}'
-                                  : '1食分 '
-                                        '${chain.calories.toStringAsFixed(0)} kcal'
-                                        '${chain.estimated ? '（PFC推定）' : ''}')
-                            : "100gあたり ${candidate.food.kcal?.toStringAsFixed(0) ?? '-'} kcal";
+                        final homeDish = candidate.homeDishPreset;
+                        final isEstimated =
+                            chain?.estimated == true ||
+                            homeDish?.estimated == true ||
+                            custom?.isEstimated == true;
+                        final String subtitleText;
+                        if (homeDish != null) {
+                          subtitleText =
+                              '1人前(${_formatGrams(homeDish.servingGrams)}g) '
+                              '${homeDish.calories.toStringAsFixed(0)} kcal'
+                              '${homeDish.estimated ? '（推定）' : ''}';
+                        } else if (chain != null) {
+                          subtitleText = chain.hasServingGrams
+                              ? '1食分(${_formatGrams(chain.servingGrams!)}g) '
+                                    '${chain.calories.toStringAsFixed(0)} kcal'
+                                    '${chain.estimated ? '（PFC推定）' : ''}'
+                              : '1食分 '
+                                    '${chain.calories.toStringAsFixed(0)} kcal'
+                                    '${chain.estimated ? '（PFC推定）' : ''}';
+                        } else if (custom != null &&
+                            custom.isEstimated &&
+                            custom.unitOption != null) {
+                          final opt = custom.unitOption!;
+                          final servingKcal =
+                              custom.caloriesPer100g * opt.grams / 100;
+                          subtitleText =
+                              '${opt.unit}(${_formatGrams(opt.grams)}g) '
+                              '${servingKcal.toStringAsFixed(0)} kcal（${custom.category.label}・推定）';
+                        } else {
+                          subtitleText =
+                              "100gあたり ${candidate.food.kcal?.toStringAsFixed(0) ?? '-'} kcal";
+                        }
 
                         return ListTile(
                           dense: true,
                           title: Row(
                             children: [
                               Expanded(child: Text(candidate.food.name)),
-                              if (chain?.estimated == true) ...[
+                              if (isEstimated) ...[
                                 const SizedBox(width: 6),
                                 _buildEstimatedBadge(),
                               ],
@@ -1421,8 +1831,10 @@ class _AddMealScreenState extends State<AddMealScreen> {
                           ),
                           subtitle: Text(subtitleText),
                           onTap: () {
-                            if (candidate.customFood != null) {
-                              _selectCustomFood(candidate.customFood!);
+                            if (custom != null) {
+                              _selectCustomFood(custom);
+                            } else if (homeDish != null) {
+                              _selectHomeDishPreset(homeDish);
                             } else if (chain != null) {
                               _selectChainPreset(chain);
                             } else {
@@ -1432,6 +1844,41 @@ class _AddMealScreenState extends State<AddMealScreen> {
                         );
                       })
                       .toList(),
+                ),
+              )
+            else if (foodController.text.trim().isNotEmpty &&
+                selectedFood == null &&
+                selectedRecentMeal == null)
+              Card(
+                key: const Key('search_empty_estimate_card'),
+                margin: const EdgeInsets.only(top: 10),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        '「${foodController.text.trim()}」が見つかりませんでした',
+                        style: textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '料理名から1人前のカロリー・PFCを推定し、カスタム食品プリセットとして保存できます。',
+                        style: textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 10),
+                      FilledButton.icon(
+                        key: const Key('open_dish_estimation_button'),
+                        onPressed: _isBarcodeLookupRunning
+                            ? null
+                            : () => _openDishEstimation(
+                                foodController.text.trim(),
+                              ),
+                        icon: const Icon(Icons.auto_fix_high_outlined),
+                        label: const Text('推定してプリセットを作る'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             _buildSelectedPer100gInfo(),
@@ -1470,7 +1917,7 @@ class _AddMealScreenState extends State<AddMealScreen> {
             ),
             const SizedBox(height: 16),
             Text(
-              "出典: 日本食品標準成分表（八訂）増補2023年（文部科学省）から引用。単位のgは目安量です。定番商品プリセットは一般的な代表値、外食プリセットは各社公式栄養成分表（推定表示のある品目はPFC推定値）に基づきます。",
+              "出典: 日本食品標準成分表（八訂）増補2023年（文部科学省）から引用。単位のgは目安量です。定番商品プリセットは一般的な代表値、家庭料理プリセットは1人前の代表的な推定値、外食プリセットは各社公式栄養成分表（推定表示のある品目はPFC推定値）に基づきます。",
               style: textTheme.labelSmall,
             ),
           ],

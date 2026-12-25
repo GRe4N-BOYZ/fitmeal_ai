@@ -357,4 +357,204 @@ void main() {
       isNull,
     );
   });
+
+  testWidgets(
+    '回帰: バーコード4571401995074相当の取得後に「1食分あたり」へ切り替えても二重換算されず正しい100g値で保存される',
+    (WidgetTester tester) async {
+      final mockClient = MockClient((_) async {
+        return http.Response(
+          jsonEncode({
+            'code': '4571401995074',
+            'status': 1,
+            'product': {
+              'product_name_ja': '100%ナチュラルミセルミックスプロテイン MXPミルクチョコレート味',
+              'serving_quantity': 40,
+              'serving_size': '40 g',
+              'nutrition_data_per': '100g',
+              'nutriments': {
+                'energy-kcal_100g': 352.5,
+                'energy-kcal_serving': 141,
+                'proteins_100g': 56,
+                'proteins_serving': 22.4,
+                'fat_100g': 2,
+                'fat_serving': 0.8,
+                'carbohydrates_100g': 30.25,
+                'carbohydrates_serving': 12.1,
+              },
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+
+      CustomFood? saved;
+      await openCustomFoodScreen(
+        tester,
+        onResult: (food) => saved = food,
+        offService: OpenFoodFactsService(client: mockClient),
+        onScanBarcode: (_) async => '4571401995074',
+      );
+
+      // 先に「1食分あたり」を選んでからスキャンしても、OFF取得時は「100gあたり」に戻る
+      await tester.tap(find.byKey(const Key('basis_chip_perServing')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('scan_barcode_in_form_button')));
+      await tester.pumpAndSettle();
+
+      // 100gあたりの正しい値が入力され、警告は出ない
+      expect(
+        tester
+            .widget<TextField>(
+              find.byKey(const Key('custom_food_calories_field')),
+            )
+            .controller!
+            .text,
+        '352.5',
+      );
+      expect(
+        tester
+            .widget<TextField>(
+              find.byKey(const Key('custom_food_protein_field')),
+            )
+            .controller!
+            .text,
+        '56',
+      );
+      expect(find.byKey(const Key('nutrition_plausibility_warning')), findsNothing);
+
+      // その後ユーザーが「1食分あたり」へ切り替えても、1食分（40g）の値に自動換算される
+      await tester.ensureVisible(
+        find.byKey(const Key('basis_chip_perServing')),
+      );
+      await tester.tap(find.byKey(const Key('basis_chip_perServing')));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<TextField>(
+              find.byKey(const Key('custom_food_calories_field')),
+            )
+            .controller!
+            .text,
+        '141',
+      );
+      expect(
+        tester
+            .widget<TextField>(
+              find.byKey(const Key('custom_food_protein_field')),
+            )
+            .controller!
+            .text,
+        '22.4',
+      );
+      expect(find.byKey(const Key('nutrition_plausibility_warning')), findsNothing);
+
+      // そのまま保存しても 2.5倍（881.25 / 140 / 5 / 75.63）にならず正しい 100g 値で保存される
+      await tester.ensureVisible(
+        find.byKey(const Key('save_custom_food_button')),
+      );
+      await tester.tap(find.byKey(const Key('save_custom_food_button')));
+      await tester.pumpAndSettle();
+
+      expect(saved, isNotNull);
+      expect(saved!.barcode, '4571401995074');
+      expect(saved!.servingGrams, 40.0);
+      expect(saved!.caloriesPer100g, 352.5);
+      expect(saved!.proteinPer100g, 56.0);
+      expect(saved!.fatPer100g, 2.0);
+      expect(saved!.carbsPer100g, 30.25);
+    },
+  );
+
+  testWidgets('100gあたりP+F+Cが100gを超える場合は警告を表示しつつ、ユーザー判断で保存は許可する', (
+    WidgetTester tester,
+  ) async {
+    CustomFood? saved;
+    await openCustomFoodScreen(tester, onResult: (food) => saved = food);
+
+    await tester.enterText(
+      find.byKey(const Key('custom_food_name_field')),
+      '二重換算テスト食品',
+    );
+    await tester.enterText(
+      find.byKey(const Key('custom_food_calories_field')),
+      '881.25',
+    );
+    await tester.enterText(
+      find.byKey(const Key('custom_food_protein_field')),
+      '140',
+    );
+    await tester.enterText(
+      find.byKey(const Key('custom_food_fat_field')),
+      '5',
+    );
+    await tester.enterText(
+      find.byKey(const Key('custom_food_carbs_field')),
+      '75.75',
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('nutrition_plausibility_warning')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('100g超'), findsOneWidget);
+
+    // 警告が出ていても保存は許可される
+    await tester.ensureVisible(
+      find.byKey(const Key('save_custom_food_button')),
+    );
+    await tester.tap(find.byKey(const Key('save_custom_food_button')));
+    await tester.pumpAndSettle();
+
+    expect(saved, isNotNull);
+    expect(saved!.proteinPer100g, 140.0);
+  });
+
+  testWidgets('100gあたりカロリーが900kcalを超える場合（1食分換算後を含む）は警告を表示し保存も許可する', (
+    WidgetTester tester,
+  ) async {
+    CustomFood? saved;
+    await openCustomFoodScreen(tester, onResult: (food) => saved = food);
+
+    await tester.enterText(
+      find.byKey(const Key('custom_food_name_field')),
+      '高カロリーテスト食品',
+    );
+    await tester.tap(find.byKey(const Key('basis_chip_perServing')));
+    await tester.pumpAndSettle();
+
+    // 1食10gあたり 95kcal → 100gあたり 950kcal（900kcal超）
+    await tester.enterText(
+      find.byKey(const Key('custom_food_serving_field')),
+      '10',
+    );
+    await tester.enterText(
+      find.byKey(const Key('custom_food_calories_field')),
+      '95',
+    );
+    await tester.enterText(
+      find.byKey(const Key('custom_food_fat_field')),
+      '10',
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('nutrition_plausibility_warning')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('900kcal超'), findsOneWidget);
+
+    // ユーザー判断で保存は許可される
+    await tester.ensureVisible(
+      find.byKey(const Key('save_custom_food_button')),
+    );
+    await tester.tap(find.byKey(const Key('save_custom_food_button')));
+    await tester.pumpAndSettle();
+
+    expect(saved, isNotNull);
+    expect(saved!.caloriesPer100g, 950.0);
+  });
 }

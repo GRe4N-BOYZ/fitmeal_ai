@@ -47,6 +47,24 @@ class AddCustomFoodScreen extends StatefulWidget {
   State<AddCustomFoodScreen> createState() => _AddCustomFoodScreenState();
 }
 
+/// バーコード自動入力・既存食品編集で 100g 基準として初期設定された栄養素の控え。
+///
+/// ユーザーが栄養素を未編集のまま「1食分あたり」へ切り替えたときに、
+/// 100g あたりの値をそのまま 1食分扱いして二重換算してしまう事故を防ぐために保持する。
+class _Per100gSnapshot {
+  final double? calories;
+  final double? protein;
+  final double? fat;
+  final double? carbs;
+
+  const _Per100gSnapshot({
+    this.calories,
+    this.protein,
+    this.fat,
+    this.carbs,
+  });
+}
+
 class _AddCustomFoodScreenState extends State<AddCustomFoodScreen> {
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _servingGramsController = TextEditingController();
@@ -63,6 +81,10 @@ class _AddCustomFoodScreenState extends State<AddCustomFoodScreen> {
   final NutritionOcrService _ocrService = NutritionOcrService();
 
   NutritionInputBasis _basis = NutritionInputBasis.per100g;
+  CustomFoodCategory _category = CustomFoodCategory.product;
+  bool _isEstimated = false;
+  String? _estimateNote;
+  _Per100gSnapshot? _autoFilledPer100g;
   bool _isBusy = false;
   String? _noticeMessage;
   String? _errorMessage;
@@ -101,10 +123,19 @@ class _AddCustomFoodScreenState extends State<AddCustomFoodScreen> {
     _nameController.text = food.name;
     // 保存済みの栄養素は 100g あたりが原本なので、再換算による誤差を避けるため 100g 基準で開く
     _basis = NutritionInputBasis.per100g;
+    _category = food.category;
+    _isEstimated = food.isEstimated;
+    _estimateNote = food.estimateNote;
     _caloriesController.text = _formatNumber(food.caloriesPer100g);
     _proteinController.text = _formatNumber(food.proteinPer100g);
     _fatController.text = _formatNumber(food.fatPer100g);
     _carbsController.text = _formatNumber(food.carbsPer100g);
+    _autoFilledPer100g = _Per100gSnapshot(
+      calories: food.caloriesPer100g,
+      protein: food.proteinPer100g,
+      fat: food.fatPer100g,
+      carbs: food.carbsPer100g,
+    );
     if (food.servingGrams != null && food.servingGrams! > 0) {
       _servingGramsController.text = _formatNumber(food.servingGrams!);
     }
@@ -139,26 +170,116 @@ class _AddCustomFoodScreenState extends State<AddCustomFoodScreen> {
     if (product.name.isNotEmpty) {
       _nameController.text = product.name;
     }
-    // Open Food Facts の栄養成分は 100g あたりで返るため基準を 100g に揃える
+    // Open Food Facts の栄養成分は 100g あたりに正規化されて返るため、
+    // 基準を必ず 100g に揃えてフォーム側での再換算を防ぐ
     _basis = NutritionInputBasis.per100g;
-    if (product.caloriesPer100g != null) {
-      _caloriesController.text = _formatNumber(product.caloriesPer100g!);
+    _caloriesController.text = product.caloriesPer100g != null
+        ? _formatNumber(product.caloriesPer100g!)
+        : '';
+    _proteinController.text = product.proteinPer100g != null
+        ? _formatNumber(product.proteinPer100g!)
+        : '';
+    _fatController.text = product.fatPer100g != null
+        ? _formatNumber(product.fatPer100g!)
+        : '';
+    _carbsController.text = product.carbsPer100g != null
+        ? _formatNumber(product.carbsPer100g!)
+        : '';
+    _servingGramsController.text =
+        (product.servingGrams != null && product.servingGrams! > 0)
+        ? _formatNumber(product.servingGrams!)
+        : '';
+    _autoFilledPer100g = _Per100gSnapshot(
+      calories: product.caloriesPer100g,
+      protein: product.proteinPer100g,
+      fat: product.fatPer100g,
+      carbs: product.carbsPer100g,
+    );
+  }
+
+  void _applySnapshotPer100g(_Per100gSnapshot snapshot) {
+    _caloriesController.text = snapshot.calories != null
+        ? _formatNumber(snapshot.calories!)
+        : '';
+    _proteinController.text = snapshot.protein != null
+        ? _formatNumber(snapshot.protein!)
+        : '';
+    _fatController.text = snapshot.fat != null
+        ? _formatNumber(snapshot.fat!)
+        : '';
+    _carbsController.text = snapshot.carbs != null
+        ? _formatNumber(snapshot.carbs!)
+        : '';
+  }
+
+  void _applySnapshotPerServing(
+    _Per100gSnapshot snapshot, {
+    required double servingGrams,
+  }) {
+    _caloriesController.text = snapshot.calories != null
+        ? _formatNumber(
+            convertPer100gToServing(
+              valuePer100g: snapshot.calories!,
+              servingGrams: servingGrams,
+            ),
+          )
+        : '';
+    _proteinController.text = snapshot.protein != null
+        ? _formatNumber(
+            convertPer100gToServing(
+              valuePer100g: snapshot.protein!,
+              servingGrams: servingGrams,
+            ),
+          )
+        : '';
+    _fatController.text = snapshot.fat != null
+        ? _formatNumber(
+            convertPer100gToServing(
+              valuePer100g: snapshot.fat!,
+              servingGrams: servingGrams,
+            ),
+          )
+        : '';
+    _carbsController.text = snapshot.carbs != null
+        ? _formatNumber(
+            convertPer100gToServing(
+              valuePer100g: snapshot.carbs!,
+              servingGrams: servingGrams,
+            ),
+          )
+        : '';
+  }
+
+  /// 栄養素の入力基準（100gあたり / 1食分あたり）を切り替える。
+  ///
+  /// バーコード自動入力や既存食品編集の直後（栄養素が未編集）は、入力欄の数値が
+  /// 既に 100g あたりであるため、1食分あたりへ切り替えたときに 1食分へ換算し、
+  /// 保存時に 100g 値がさらに再換算される二重換算バグを防ぐ。
+  void _onBasisSelected(NutritionInputBasis nextBasis) {
+    if (_basis == nextBasis) {
+      return;
     }
-    if (product.proteinPer100g != null) {
-      _proteinController.text = _formatNumber(product.proteinPer100g!);
-    }
-    if (product.fatPer100g != null) {
-      _fatController.text = _formatNumber(product.fatPer100g!);
-    }
-    if (product.carbsPer100g != null) {
-      _carbsController.text = _formatNumber(product.carbsPer100g!);
-    }
-    if (product.servingGrams != null && product.servingGrams! > 0) {
-      _servingGramsController.text = _formatNumber(product.servingGrams!);
-    }
+    setState(() {
+      final snapshot = _autoFilledPer100g;
+      if (snapshot != null) {
+        if (nextBasis == NutritionInputBasis.perServing) {
+          final servingGrams = double.tryParse(
+            _servingGramsController.text.trim(),
+          );
+          if (servingGrams != null && servingGrams > 0) {
+            _applySnapshotPerServing(snapshot, servingGrams: servingGrams);
+          }
+        } else {
+          _applySnapshotPer100g(snapshot);
+        }
+      }
+      _basis = nextBasis;
+      _errorMessage = null;
+    });
   }
 
   void _applyParsedNutrition(ParsedNutrition parsed) {
+    _autoFilledPer100g = null;
     if (parsed.basis != null) {
       _basis = parsed.basis!;
     }
@@ -312,7 +433,7 @@ class _AddCustomFoodScreenState extends State<AddCustomFoodScreen> {
         if (product != null) {
           _applyOpenFoodFactsProduct(product);
           _noticeMessage =
-              'バーコード（$code）の商品情報を自動入力しました。内容を確認してから登録してください。';
+              'バーコード（$code）の商品情報を100gあたりで自動入力しました。内容を確認してから登録してください。';
         } else {
           _noticeMessage =
               'バーコード（$code）の商品が見つかりませんでした。手入力または「成分表示をスキャン」で登録すると、このバーコードと紐付けて保存されます。';
@@ -408,6 +529,9 @@ class _AddCustomFoodScreenState extends State<AddCustomFoodScreen> {
         carbsPerServing: carbs,
         barcode: barcode,
         servingLabel: servingLabel,
+        category: _category,
+        isEstimated: _isEstimated,
+        estimateNote: _estimateNote,
       );
     } else {
       customFood = CustomFood(
@@ -420,6 +544,9 @@ class _AddCustomFoodScreenState extends State<AddCustomFoodScreen> {
         barcode: barcode,
         servingGrams: servingGrams,
         servingLabel: servingLabel,
+        category: _category,
+        isEstimated: _isEstimated,
+        estimateNote: _estimateNote,
       );
     }
 
@@ -428,6 +555,136 @@ class _AddCustomFoodScreenState extends State<AddCustomFoodScreen> {
       return;
     }
     Navigator.pop(context, customFood);
+  }
+
+  /// 現在のフォーム入力値（100gあたり換算後）に対する妥当性チェックの警告一覧を返す。
+  List<String> _currentPlausibilityWarnings() {
+    final rawCalories = _caloriesController.text.trim();
+    final rawProtein = _proteinController.text.trim();
+    final rawFat = _fatController.text.trim();
+    final rawCarbs = _carbsController.text.trim();
+    if (rawCalories.isEmpty &&
+        rawProtein.isEmpty &&
+        rawFat.isEmpty &&
+        rawCarbs.isEmpty) {
+      return const [];
+    }
+
+    final calories = rawCalories.isEmpty
+        ? 0.0
+        : double.tryParse(rawCalories);
+    final protein = rawProtein.isEmpty ? 0.0 : double.tryParse(rawProtein);
+    final fat = rawFat.isEmpty ? 0.0 : double.tryParse(rawFat);
+    final carbs = rawCarbs.isEmpty ? 0.0 : double.tryParse(rawCarbs);
+    if (calories == null ||
+        protein == null ||
+        fat == null ||
+        carbs == null ||
+        calories < 0 ||
+        protein < 0 ||
+        fat < 0 ||
+        carbs < 0) {
+      return const [];
+    }
+
+    if (_basis == NutritionInputBasis.perServing) {
+      final servingGrams = double.tryParse(_servingGramsController.text.trim());
+      if (servingGrams == null || servingGrams <= 0) {
+        return const [];
+      }
+      return validatePer100gNutrition(
+        caloriesPer100g: convertServingToPer100g(
+          value: calories,
+          servingGrams: servingGrams,
+        ),
+        proteinPer100g: convertServingToPer100g(
+          value: protein,
+          servingGrams: servingGrams,
+        ),
+        fatPer100g: convertServingToPer100g(
+          value: fat,
+          servingGrams: servingGrams,
+        ),
+        carbsPer100g: convertServingToPer100g(
+          value: carbs,
+          servingGrams: servingGrams,
+        ),
+      );
+    }
+
+    return validatePer100gNutrition(
+      caloriesPer100g: calories,
+      proteinPer100g: protein,
+      fatPer100g: fat,
+      carbsPer100g: carbs,
+    );
+  }
+
+  /// 100gあたりP+F+Cが100g超・またはカロリー900kcal超のときに表示する警告バナー。
+  /// 保存自体はユーザーの判断で許可する。
+  Widget _buildPlausibilityWarningBanner() {
+    final warnings = _currentPlausibilityWarnings();
+    if (warnings.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final theme = Theme.of(context);
+    final textTheme = theme.textTheme;
+    final colorScheme = theme.colorScheme;
+
+    return Container(
+      key: const Key('nutrition_plausibility_warning'),
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: colorScheme.errorContainer.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: colorScheme.error.withValues(alpha: 0.5),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.warning_amber_rounded,
+            size: 20,
+            color: colorScheme.error,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '栄養素の値を確認してください',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onErrorContainer,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                for (final message in warnings) ...[
+                  Text(
+                    '・$message',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onErrorContainer,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                ],
+                Text(
+                  '問題がなければこのまま保存できます。',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onErrorContainer.withValues(alpha: 0.85),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildPer100gConversionPreview() {
@@ -637,12 +894,7 @@ class _AddCustomFoodScreenState extends State<AddCustomFoodScreen> {
                           key: Key('basis_chip_${basis.name}'),
                           label: Text(basis.label),
                           selected: _basis == basis,
-                          onSelected: (_) {
-                            setState(() {
-                              _basis = basis;
-                              _errorMessage = null;
-                            });
-                          },
+                          onSelected: (_) => _onBasisSelected(basis),
                         );
                       }).toList(),
                     ),
@@ -667,7 +919,13 @@ class _AddCustomFoodScreenState extends State<AddCustomFoodScreen> {
                           child: TextField(
                             key: const Key('custom_food_serving_field'),
                             controller: _servingGramsController,
-                            onChanged: (_) => setState(() => _errorMessage = null),
+                            onChanged: (_) => setState(() {
+                              // 1食分表示中に1食分の量を書き換えた場合は手動編集扱いにする
+                              if (_basis == NutritionInputBasis.perServing) {
+                                _autoFilledPer100g = null;
+                              }
+                              _errorMessage = null;
+                            }),
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
                             ),
@@ -703,7 +961,10 @@ class _AddCustomFoodScreenState extends State<AddCustomFoodScreen> {
                           child: TextField(
                             key: const Key('custom_food_calories_field'),
                             controller: _caloriesController,
-                            onChanged: (_) => setState(() => _errorMessage = null),
+                            onChanged: (_) => setState(() {
+                              _autoFilledPer100g = null;
+                              _errorMessage = null;
+                            }),
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
                             ),
@@ -718,7 +979,10 @@ class _AddCustomFoodScreenState extends State<AddCustomFoodScreen> {
                           child: TextField(
                             key: const Key('custom_food_protein_field'),
                             controller: _proteinController,
-                            onChanged: (_) => setState(() => _errorMessage = null),
+                            onChanged: (_) => setState(() {
+                              _autoFilledPer100g = null;
+                              _errorMessage = null;
+                            }),
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
                             ),
@@ -737,7 +1001,10 @@ class _AddCustomFoodScreenState extends State<AddCustomFoodScreen> {
                           child: TextField(
                             key: const Key('custom_food_fat_field'),
                             controller: _fatController,
-                            onChanged: (_) => setState(() => _errorMessage = null),
+                            onChanged: (_) => setState(() {
+                              _autoFilledPer100g = null;
+                              _errorMessage = null;
+                            }),
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
                             ),
@@ -752,7 +1019,10 @@ class _AddCustomFoodScreenState extends State<AddCustomFoodScreen> {
                           child: TextField(
                             key: const Key('custom_food_carbs_field'),
                             controller: _carbsController,
-                            onChanged: (_) => setState(() => _errorMessage = null),
+                            onChanged: (_) => setState(() {
+                              _autoFilledPer100g = null;
+                              _errorMessage = null;
+                            }),
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
                             ),
@@ -766,6 +1036,27 @@ class _AddCustomFoodScreenState extends State<AddCustomFoodScreen> {
                     ),
 
                     _buildPer100gConversionPreview(),
+                    _buildPlausibilityWarningBanner(),
+
+                    const SizedBox(height: 16),
+                    Text('カテゴリ', style: textTheme.titleSmall),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: CustomFoodCategory.values.map((category) {
+                        return ChoiceChip(
+                          key: Key('custom_food_category_${category.name}'),
+                          label: Text(category.label),
+                          selected: _category == category,
+                          onSelected: (_) {
+                            setState(() {
+                              _category = category;
+                            });
+                          },
+                        );
+                      }).toList(),
+                    ),
 
                     const SizedBox(height: 16),
                     Text('バーコード（JANコード・任意）', style: textTheme.titleSmall),
