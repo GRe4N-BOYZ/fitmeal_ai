@@ -199,6 +199,69 @@ void main() {
 
       expect(category, PetSpeechCategory.cheer);
     });
+
+    test('予定があるのに実績が無い日は plannedWorkout になり、実績が入ると通常判定に戻る', () {
+      final state = PetState(
+        streakDays: 2,
+        lastRecordDate: DateTime(2026, 4, 14),
+      );
+      final now = DateTime(2026, 4, 15, 12, 0);
+
+      // 予定あり・実績なし -> 食事未記録でも軽く促す
+      expect(
+        resolvePetSpeechCategory(
+          petState: state,
+          todaySummary: const NutritionSummary(),
+          now: now,
+          todayPlannedWorkoutCount: 2,
+          todayDoneWorkoutCount: 0,
+        ),
+        PetSpeechCategory.plannedWorkout,
+      );
+
+      // 食事記録済みでも、トレ予定あり・トレ実績なしなら plannedWorkout が優先
+      final balanced = _summaryFromPfc(protein: 20, fat: 100 / 9, carbs: 55);
+      expect(
+        resolvePetSpeechCategory(
+          petState: state,
+          todaySummary: balanced,
+          now: now,
+          todayMealCount: 1,
+          todayPlannedWorkoutCount: 1,
+          todayDoneWorkoutCount: 0,
+        ),
+        PetSpeechCategory.plannedWorkout,
+      );
+
+      // 1種目でも実績が入れば通常の食事・バランス判定へ戻る
+      expect(
+        resolvePetSpeechCategory(
+          petState: state,
+          todaySummary: balanced,
+          now: now,
+          todayMealCount: 1,
+          todayPlannedWorkoutCount: 1,
+          todayDoneWorkoutCount: 1,
+        ),
+        PetSpeechCategory.goodBalance,
+      );
+
+      // ただし2日以上空いているときは lonely が最優先のまま
+      final lonelyState = PetState(
+        streakDays: 3,
+        lastRecordDate: DateTime(2026, 4, 10),
+      );
+      expect(
+        resolvePetSpeechCategory(
+          petState: lonelyState,
+          todaySummary: const NutritionSummary(),
+          now: now,
+          todayPlannedWorkoutCount: 2,
+          todayDoneWorkoutCount: 0,
+        ),
+        PetSpeechCategory.lonely,
+      );
+    });
   });
 
   group('generatePetSpeech（決定性・バリエーション・内容）', () {

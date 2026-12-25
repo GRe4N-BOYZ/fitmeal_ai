@@ -315,3 +315,63 @@ CustomFood? findCustomFoodById(List<CustomFood> foods, String id) {
   }
   return null;
 }
+
+/// カスタム食品リストに食品を登録または更新する純粋関数（元のリストは変更しない）。
+///
+/// - 同じ ID の食品が既にある場合（編集）は、一覧での位置を保ったまま差し替える。
+/// - 同じ ID が無い場合（新規登録）は先頭に追加する。
+/// - いずれの場合も、同じバーコード（空でない場合）を持つ別レコードがあれば重複を防ぐため取り除く。
+List<CustomFood> upsertCustomFoodInList(
+  List<CustomFood> foods,
+  CustomFood food,
+) {
+  final normalizedBarcode =
+      food.barcode != null && food.barcode!.trim().isNotEmpty
+          ? normalizeBarcode(food.barcode!)
+          : null;
+  final normalizedFood = CustomFood(
+    id: food.id,
+    name: food.name,
+    caloriesPer100g: food.caloriesPer100g,
+    proteinPer100g: food.proteinPer100g,
+    fatPer100g: food.fatPer100g,
+    carbsPer100g: food.carbsPer100g,
+    barcode: normalizedBarcode,
+    servingGrams: food.servingGrams,
+    servingLabel: food.servingLabel,
+    isPreset: food.isPreset,
+  );
+
+  bool hasSameBarcode(CustomFood existing) {
+    return normalizedBarcode != null &&
+        normalizedBarcode.isNotEmpty &&
+        existing.barcode != null &&
+        normalizeBarcode(existing.barcode!) == normalizedBarcode;
+  }
+
+  final existingIndex = foods.indexWhere((f) => f.id == normalizedFood.id);
+  if (existingIndex != -1) {
+    final updated = <CustomFood>[];
+    for (var i = 0; i < foods.length; i++) {
+      if (i == existingIndex) {
+        updated.add(normalizedFood);
+      } else if (!hasSameBarcode(foods[i])) {
+        updated.add(foods[i]);
+      }
+    }
+    return updated;
+  }
+
+  final updated = <CustomFood>[normalizedFood];
+  for (final existing in foods) {
+    if (!hasSameBarcode(existing)) {
+      updated.add(existing);
+    }
+  }
+  return updated;
+}
+
+/// 指定した ID のカスタム食品をリストから除外する純粋関数（元のリストは変更しない）。
+List<CustomFood> removeCustomFoodById(List<CustomFood> foods, String id) {
+  return foods.where((f) => f.id != id).toList();
+}

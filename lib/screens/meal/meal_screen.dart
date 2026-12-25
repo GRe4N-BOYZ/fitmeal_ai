@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
+import '../../models/chain_preset.dart';
 import '../../models/meal.dart';
+import '../../models/unit_preset.dart';
+import '../../services/chain_preset_database.dart';
 import '../../services/food_database.dart';
 import '../../services/meal_storage.dart';
 import '../../services/pet_growth.dart';
 import '../../services/pet_storage.dart';
 import '../../services/unit_preset_database.dart';
 import 'add_meal_screen.dart';
+import 'meal_edit_sheet.dart';
 
 class MealScreen extends StatefulWidget {
   // テストから基準日を固定できるようにする任意パラメータ（通常時は現在日を使用）
@@ -16,12 +20,14 @@ class MealScreen extends StatefulWidget {
   // テストからDBを差し込めるようにする任意パラメータ（通常時は画面側でロード）
   final FoodDatabase? foodDatabase;
   final UnitPresetDatabase? unitPresetDatabase;
+  final ChainPresetDatabase? chainPresetDatabase;
 
   const MealScreen({
     super.key,
     this.initialDate,
     this.foodDatabase,
     this.unitPresetDatabase,
+    this.chainPresetDatabase,
   });
 
   @override
@@ -32,6 +38,10 @@ class _MealScreenState extends State<MealScreen> {
   final MealStorage mealStorage = MealStorage();
   final PetStorage petStorage = PetStorage();
   final List<Meal> meals = [];
+
+  FoodDatabase? _foodDb;
+  UnitPresetDatabase? _unitDb;
+  ChainPresetDatabase? _chainDb;
 
   // 画面に表示・集計する対象日（時刻は切り捨てて年月日のみで管理する）
   late DateTime selectedDate;
@@ -46,7 +56,44 @@ class _MealScreenState extends State<MealScreen> {
   void initState() {
     super.initState();
     selectedDate = _today;
+    _foodDb = widget.foodDatabase;
+    _unitDb = widget.unitPresetDatabase;
+    _chainDb = widget.chainPresetDatabase;
     _loadMeals();
+    _loadDatabasesIfNeeded();
+  }
+
+  Future<void> _loadDatabasesIfNeeded() async {
+    if (_foodDb == null) {
+      FoodDatabase.load().then((db) {
+        if (!mounted) {
+          return;
+        }
+        setState(() {
+          _foodDb = db;
+        });
+      }).catchError((_) {});
+    }
+    if (_unitDb == null) {
+      UnitPresetDatabase.load().then((db) {
+        if (!mounted) {
+          return;
+        }
+        setState(() {
+          _unitDb = db;
+        });
+      }).catchError((_) {});
+    }
+    if (_chainDb == null) {
+      ChainPresetDatabase.load().then((db) {
+        if (!mounted) {
+          return;
+        }
+        setState(() {
+          _chainDb = db;
+        });
+      }).catchError((_) {});
+    }
   }
 
   Future<void> _loadMeals() async {
@@ -453,7 +500,11 @@ class _MealScreenState extends State<MealScreen> {
             )
           else
             for (var i = 0; i < typeMeals.length; i++) ...[
-              _buildMealItemRow(typeMeals[i]),
+              _buildMealItemRow(
+                typeMeals[i],
+                mealType: mealType,
+                slotIndex: i,
+              ),
               if (i < typeMeals.length - 1)
                 const Divider(height: 1, indent: 16, endIndent: 16),
             ],
@@ -462,40 +513,255 @@ class _MealScreenState extends State<MealScreen> {
     );
   }
 
-  /// スロット内の全幅記録行。左に食品名と量、右にカロリーを表示する。
-  Widget _buildMealItemRow(Meal meal) {
-    final textTheme = Theme.of(context).textTheme;
+  /// 記録に紐づく外食プリセットを返す（該当しなければ null）。
+  ChainPreset? _findChainPresetFor(Meal meal) {
+    final foodId = meal.foodId;
+    if (foodId == null) {
+      return null;
+    }
+    return _chainDb?.byId(foodId);
+  }
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  meal.foodName,
-                  style: textTheme.bodyLarge,
+  /// 編集シート向けの単位候補を組み立てる（外食プリセット・成分表DBの順に参照）。
+  List<UnitOption> _unitOptionsFor(Meal meal, ChainPreset? chainPreset) {
+    if (chainPreset != null) {
+      return [chainPreset.unitOption];
+    }
+    final foodId = meal.foodId;
+    final foodDb = _foodDb;
+    final unitDb = _unitDb;
+    if (foodId == null || foodDb == null || unitDb == null) {
+      return const [];
+    }
+    final food = foodDb.byId(foodId);
+    if (food == null) {
+      return const [];
+    }
+    return unitDb.optionsFor(food);
+  }
+
+  /// スロット内の全幅記録行。
+  /// タップで編集シートを開き、左スワイプまたは削除ボタンで確認ダイアログ付き削除を行う。
+  Widget _buildMealItemRow(
+    Meal meal, {
+    required MealType mealType,
+    required int slotIndex,
+  }) {
+    final theme = Theme.of(context);
+    final textTheme = theme.textTheme;
+    final colorScheme = theme.colorScheme;
+    final chainPreset = _findChainPresetFor(meal);
+    final quantityLabel =
+        (chainPreset != null && !chainPreset.hasServingGrams)
+        ? '${_formatQuantity(chainPreset.servingsForQuantity(meal.quantity))} 食分'
+        : '${_formatQuantity(meal.quantity)} g';
+
+    return Dismissible(
+      key: ObjectKey(meal),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        color: colorScheme.errorContainer,
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Icon(
+          Icons.delete_outline,
+          color: colorScheme.onErrorContainer,
+        ),
+      ),
+      confirmDismiss: (_) => _confirmDeleteMeal(meal),
+      onDismissed: (_) => _deleteMealConfirmed(meal),
+      child: InkWell(
+        key: Key('meal_item_${mealType.name}_$slotIndex'),
+        onTap: () => _editMeal(meal),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            meal.foodName,
+                            style: textTheme.bodyLarge,
+                          ),
+                        ),
+                        if (chainPreset?.estimated == true) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.fat.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              '推定',
+                              style: textTheme.labelSmall?.copyWith(
+                                color: AppColors.fat,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      quantityLabel,
+                      style: textTheme.bodySmall,
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  "${_formatQuantity(meal.quantity)} g",
-                  style: textTheme.bodySmall,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                "${meal.calories.toStringAsFixed(0)} kcal",
+                style: textTheme.titleSmall?.copyWith(
+                  color: AppColors.calories,
                 ),
-              ],
-            ),
+              ),
+              IconButton(
+                key: Key('delete_meal_${mealType.name}_$slotIndex'),
+                onPressed: () => _requestDeleteMeal(meal),
+                icon: Icon(
+                  Icons.delete_outline,
+                  size: 18,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                tooltip: '削除',
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
           ),
-          const SizedBox(width: 12),
-          Text(
-            "${meal.calories.toStringAsFixed(0)} kcal",
-            style: textTheme.titleSmall?.copyWith(
-              color: AppColors.calories,
-            ),
-          ),
-        ],
+        ),
       ),
     );
+  }
+
+  Future<bool> _confirmDeleteMeal(Meal meal) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        final colorScheme = Theme.of(dialogContext).colorScheme;
+        return AlertDialog(
+          title: const Text('食事記録を削除'),
+          content: Text(
+            '「${meal.foodName}」を削除しますか？\n'
+            '削除してもキャラクターのレベルや経験値は下がりません。',
+          ),
+          actions: [
+            TextButton(
+              key: const Key('cancel_delete_meal_button'),
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('キャンセル'),
+            ),
+            TextButton(
+              key: const Key('confirm_delete_meal_button'),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              style: TextButton.styleFrom(
+                foregroundColor: colorScheme.error,
+              ),
+              child: const Text('削除する'),
+            ),
+          ],
+        );
+      },
+    );
+    return confirmed == true;
+  }
+
+  /// タップした食事記録の編集シートを開き、量・区分・日付の変更または削除を反映する。
+  /// 育成パラメータは過去分を巻き戻さず、既存記録の編集による二重加算も行わない。
+  Future<void> _editMeal(Meal target) async {
+    final index = meals.indexOf(target);
+    if (index < 0) {
+      return;
+    }
+
+    final chainPreset = _findChainPresetFor(target);
+    final unitOptions = _unitOptionsFor(target, chainPreset);
+    final amountLevels = _unitDb?.amountLevels.isNotEmpty == true
+        ? _unitDb!.amountLevels
+        : const [
+            AmountLevel(label: '少なめ', factor: 0.7),
+            AmountLevel(label: 'ふつう', factor: 1.0),
+            AmountLevel(label: '多め', factor: 1.3),
+          ];
+
+    final result = await showModalBottomSheet<MealEditResult>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => MealEditSheet(
+        initialMeal: target,
+        matchedChainPreset: chainPreset,
+        unitOptions: unitOptions,
+        amountLevels: amountLevels,
+      ),
+    );
+
+    if (!mounted || result == null) {
+      return;
+    }
+
+    if (result.deleteRequested) {
+      await _requestDeleteMeal(target);
+      return;
+    }
+
+    final updatedMeal = result.updatedMeal;
+    if (updatedMeal == null) {
+      return;
+    }
+
+    final latestIndex = meals.indexOf(target);
+    if (latestIndex < 0) {
+      return;
+    }
+
+    final nextMeals = replaceMealAt(meals, latestIndex, updatedMeal);
+    setState(() {
+      meals
+        ..clear()
+        ..addAll(nextMeals);
+      // 日付を変更した場合も編集後の記録がすぐ見えるよう対象日を合わせる
+      selectedDate = dateOnly(updatedMeal.date);
+    });
+
+    await mealStorage.saveMeals(meals);
+  }
+
+  /// 削除ボタンまたは編集シートからの削除要求。確認ダイアログを挟んでから削除する。
+  Future<void> _requestDeleteMeal(Meal target) async {
+    final confirmed = await _confirmDeleteMeal(target);
+    if (!confirmed || !mounted) {
+      return;
+    }
+    await _deleteMealConfirmed(target);
+  }
+
+  /// 確認済みの食事記録を削除して保存する。
+  /// 育成パラメータ（PetStorage）は過去分を巻き戻さない仕様のため更新しない。
+  Future<void> _deleteMealConfirmed(Meal target) async {
+    final index = meals.indexOf(target);
+    if (index < 0) {
+      return;
+    }
+
+    final nextMeals = removeMealAt(meals, index);
+    setState(() {
+      meals
+        ..clear()
+        ..addAll(nextMeals);
+    });
+
+    await mealStorage.saveMeals(meals);
   }
 
   Future<void> _addMeal({required MealType initialMealType}) async {
@@ -505,8 +771,9 @@ class _MealScreenState extends State<MealScreen> {
         builder: (context) => AddMealScreen(
           initialMealType: initialMealType,
           recentMeals: meals,
-          foodDatabase: widget.foodDatabase,
-          unitPresetDatabase: widget.unitPresetDatabase,
+          foodDatabase: _foodDb,
+          unitPresetDatabase: _unitDb,
+          chainPresetDatabase: _chainDb,
         ),
       ),
     );

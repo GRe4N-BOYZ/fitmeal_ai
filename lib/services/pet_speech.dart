@@ -8,6 +8,9 @@ enum PetSpeechCategory {
   /// 最終記録から2日以上空いている（寂しがる）
   lonely,
 
+  /// 今日の筋トレ予定があるのに実績がまだ無い（責めずに軽く促す）
+  plannedWorkout,
+
   /// 今日まだ記録がなく、朝の食生活スタートを促す
   promptMorning,
 
@@ -47,16 +50,19 @@ const double _goodBalanceScoreThreshold = 0.75;
 ///
 /// 優先順位:
 /// 1. 最終記録から2日以上空いている → [PetSpeechCategory.lonely]
-/// 2. 今日まだ記録がない → 時間帯に応じた催促（朝/昼/夜）
-/// 3. PFCの偏りが大きい → 最も偏りが大きい栄養素をやさしく案内
-/// 4. PFCバランスが良い → [PetSpeechCategory.goodBalance]
-/// 5. 連続記録中（2日以上） → [PetSpeechCategory.streak]
-/// 6. その他 → [PetSpeechCategory.cheer]
+/// 2. 今日の筋トレ予定があるのに実績がまだ無い → [PetSpeechCategory.plannedWorkout]
+/// 3. 今日まだ記録がない → 時間帯に応じた催促（朝/昼/夜）
+/// 4. PFCの偏りが大きい → 最も偏りが大きい栄養素をやさしく案内
+/// 5. PFCバランスが良い → [PetSpeechCategory.goodBalance]
+/// 6. 連続記録中（2日以上） → [PetSpeechCategory.streak]
+/// 7. その他 → [PetSpeechCategory.cheer]
 PetSpeechCategory resolvePetSpeechCategory({
   required PetState petState,
   required NutritionSummary todaySummary,
   required DateTime now,
   int todayMealCount = 0,
+  int todayPlannedWorkoutCount = 0,
+  int todayDoneWorkoutCount = 0,
 }) {
   // 1. 記録が2日以上空いている（衰退が発生する日数と同じ境界で揃える）
   if (petState.lastRecordDate != null) {
@@ -66,7 +72,12 @@ PetSpeechCategory resolvePetSpeechCategory({
     }
   }
 
-  // 2. 今日まだ食事記録がない
+  // 2. 今日の筋トレ予定があるのに実績がまだ無い日は、軽く背中を押す
+  if (todayPlannedWorkoutCount > 0 && todayDoneWorkoutCount == 0) {
+    return PetSpeechCategory.plannedWorkout;
+  }
+
+  // 3. 今日まだ食事記録がない
   final hasTodayMeal =
       todaySummary.calories > 0 ||
       todaySummary.totalPfcKcal > 0 ||
@@ -75,14 +86,14 @@ PetSpeechCategory resolvePetSpeechCategory({
     return _promptCategoryForHour(now.hour);
   }
 
-  // 3. PFCの偏りが大きい場合は、理想比からのズレが最も大きい項目を指摘する
+  // 4. PFCの偏りが大きい場合は、理想比からのズレが最も大きい項目を指摘する
   if (todaySummary.totalPfcKcal > 0) {
     final skewCategory = _detectPfcSkew(todaySummary);
     if (skewCategory != null) {
       return skewCategory;
     }
 
-    // 4. バランスが良い（pet_growth.dart と同じ理想比からのズレ合計で評価）
+    // 5. バランスが良い（pet_growth.dart と同じ理想比からのズレ合計で評価）
     final deviation =
         (todaySummary.proteinRatio - idealProteinRatio).abs() +
         (todaySummary.fatRatio - idealFatRatio).abs() +
@@ -93,12 +104,12 @@ PetSpeechCategory resolvePetSpeechCategory({
     }
   }
 
-  // 5. 連続記録中（2日以上継続している）
+  // 6. 連続記録中（2日以上継続している）
   if (petState.streakDays >= 2) {
     return PetSpeechCategory.streak;
   }
 
-  // 6. 記録できたこと自体を褒めるフォールバック
+  // 7. 記録できたこと自体を褒めるフォールバック
   return PetSpeechCategory.cheer;
 }
 
@@ -111,18 +122,22 @@ String generatePetSpeech({
   required NutritionSummary todaySummary,
   required DateTime now,
   int todayMealCount = 0,
+  int todayPlannedWorkoutCount = 0,
+  int todayDoneWorkoutCount = 0,
 }) {
   final category = resolvePetSpeechCategory(
     petState: petState,
     todaySummary: todaySummary,
     now: now,
     todayMealCount: todayMealCount,
+    todayPlannedWorkoutCount: todayPlannedWorkoutCount,
+    todayDoneWorkoutCount: todayDoneWorkoutCount,
   );
 
   // 2020-01-01 からの経過日数 + 今日の記録件数をインデックスの種にすることで、
   // 同じ条件なら必ず同じセリフを返しつつ、日替わり・記録ごとに変化させる。
   final daySeed = _calendarDaysBetween(DateTime(2020, 1, 1), now);
-  final seed = (daySeed + todayMealCount).abs();
+  final seed = (daySeed + todayMealCount + todayPlannedWorkoutCount).abs();
 
   if (category == PetSpeechCategory.streak) {
     final streakLines = _streakSpeechTemplates(petState.streakDays);
@@ -198,6 +213,11 @@ const Map<PetSpeechCategory, List<String>> _speechCandidates = {
     '久しぶり！また一緒にごはん記録しよ〜',
     'ちょっと寂しかったよ！今日からまたゆるっと再開しよ',
     'おかえり！1品だけでも記録してくれたらうれしいな',
+  ],
+  PetSpeechCategory.plannedWorkout: [
+    '今日のトレ予定が入ってるよ！無理ないペースでやってみよ〜',
+    '今日の予定メニュー、気が向いたら1種目から始めてみよっか！',
+    'トレ予定がある日だね！準備ができたら軽めにスタートしよ〜',
   ],
   PetSpeechCategory.promptMorning: [
     'おはよう！朝ごはん、ざっくりでも記録してみよ？',

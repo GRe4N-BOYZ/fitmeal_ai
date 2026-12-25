@@ -31,33 +31,17 @@ class CustomFoodStorage {
   }
 
   /// カスタム食品を登録・更新する。
-  /// 同じ ID、または同じバーコード（空でない場合）の既存データがあれば差し替える。
+  /// 同じ ID があれば位置を保って差し替え、同じバーコード（空でない場合）の重複レコードは取り除く。
   Future<List<CustomFood>> upsertCustomFood(CustomFood food) async {
     final current = await loadCustomFoods();
-    final targetBarcode = food.barcode != null
-        ? normalizeBarcode(food.barcode!)
-        : null;
-
-    final updated = <CustomFood>[food];
-    for (final existing in current) {
-      final sameId = existing.id == food.id;
-      final sameBarcode =
-          targetBarcode != null &&
-          targetBarcode.isNotEmpty &&
-          existing.barcode != null &&
-          normalizeBarcode(existing.barcode!) == targetBarcode;
-      if (!sameId && !sameBarcode) {
-        updated.add(existing);
-      }
-    }
-
+    final updated = upsertCustomFoodInList(current, food);
     await saveCustomFoods(updated);
     return updated;
   }
 
   Future<List<CustomFood>> deleteCustomFood(String id) async {
     final current = await loadCustomFoods();
-    final updated = current.where((f) => f.id != id).toList();
+    final updated = removeCustomFoodById(current, id);
     await saveCustomFoods(updated);
     return updated;
   }

@@ -35,3 +35,6 @@
 
 - 日本語フォント: Noto Sans JP (SIL OFL 1.1)（`google_fonts` パッケージにより Google Fonts から実行時に取得）
 - 食品成分データ: 日本食品標準成分表（八訂）増補2023年（文部科学省）から引用
+- 外食チェーンプリセット（`assets/chain_presets.json`）:
+  - 各チェーン公式の栄養成分表を出典とし、各品目の `source` フィールドに出典URLを保持しています
+  - 公式がカロリーのみ公表している品目（サイゼリヤ等）は、PFCを推定値として `estimated: true` / `estimateNote` を保持し、アプリ画面上で「推定」と明示しています

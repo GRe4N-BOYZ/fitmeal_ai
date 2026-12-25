@@ -8,13 +8,16 @@ import '../../services/nutrition_ocr_service.dart';
 import '../../services/open_food_facts_service.dart';
 import 'barcode_scanner_screen.dart';
 
-/// カスタム食品を登録する画面。
+/// カスタム食品を登録・編集する画面。
 ///
 /// 登録経路は以下の3つを1つのフォームに統合している:
 /// 1. 手打ち入力（100gあたり / 1食分あたりを選択可能。1食分は100gあたりへ換算して保存）
 /// 2. 栄養成分表示 OCR（カメラ・写真から読み取った値をフォームに自動入力し、ユーザーが確認）
 /// 3. バーコード読取（既存カスタム食品→Open Food Facts API の順で照合し、自動入力または登録誘導）
+///
+/// [initialFood] を渡すと編集モードとなり、既存値を初期入力した状態で同じ ID を上書き保存する。
 class AddCustomFoodScreen extends StatefulWidget {
+  final CustomFood? initialFood;
   final String? initialBarcode;
   final OpenFoodFactsProduct? initialProduct;
   final String? initialNotice;
@@ -30,6 +33,7 @@ class AddCustomFoodScreen extends StatefulWidget {
 
   const AddCustomFoodScreen({
     super.key,
+    this.initialFood,
     this.initialBarcode,
     this.initialProduct,
     this.initialNotice,
@@ -63,6 +67,8 @@ class _AddCustomFoodScreenState extends State<AddCustomFoodScreen> {
   String? _noticeMessage;
   String? _errorMessage;
 
+  bool get _isEditMode => widget.initialFood != null;
+
   @override
   void initState() {
     super.initState();
@@ -77,6 +83,10 @@ class _AddCustomFoodScreenState extends State<AddCustomFoodScreen> {
 
     _noticeMessage = widget.initialNotice;
 
+    if (widget.initialFood != null) {
+      _applyInitialFood(widget.initialFood!);
+    }
+
     if (widget.initialBarcode != null &&
         widget.initialBarcode!.trim().isNotEmpty) {
       _barcodeController.text = normalizeBarcode(widget.initialBarcode!);
@@ -84,6 +94,25 @@ class _AddCustomFoodScreenState extends State<AddCustomFoodScreen> {
 
     if (widget.initialProduct != null) {
       _applyOpenFoodFactsProduct(widget.initialProduct!);
+    }
+  }
+
+  void _applyInitialFood(CustomFood food) {
+    _nameController.text = food.name;
+    // 保存済みの栄養素は 100g あたりが原本なので、再換算による誤差を避けるため 100g 基準で開く
+    _basis = NutritionInputBasis.per100g;
+    _caloriesController.text = _formatNumber(food.caloriesPer100g);
+    _proteinController.text = _formatNumber(food.proteinPer100g);
+    _fatController.text = _formatNumber(food.fatPer100g);
+    _carbsController.text = _formatNumber(food.carbsPer100g);
+    if (food.servingGrams != null && food.servingGrams! > 0) {
+      _servingGramsController.text = _formatNumber(food.servingGrams!);
+    }
+    if (food.servingLabel != null && food.servingLabel!.trim().isNotEmpty) {
+      _servingLabelController.text = food.servingLabel!.trim();
+    }
+    if (food.barcode != null && food.barcode!.trim().isNotEmpty) {
+      _barcodeController.text = normalizeBarcode(food.barcode!);
     }
   }
 
@@ -256,10 +285,19 @@ class _AddCustomFoodScreenState extends State<AddCustomFoodScreen> {
         return;
       }
       if (existing != null) {
+        if (!_isEditMode) {
+          setState(() {
+            _isBusy = false;
+          });
+          Navigator.pop(context, existing);
+          return;
+        }
         setState(() {
           _isBusy = false;
+          _noticeMessage = existing.id == widget.initialFood!.id
+              ? 'この食品に登録済みのバーコード（$code）です。'
+              : 'バーコード（$code）は既に「${existing.name}」に登録されています。保存するとこの食品に付け替わります。';
         });
-        Navigator.pop(context, existing);
         return;
       }
 
@@ -354,7 +392,9 @@ class _AddCustomFoodScreenState extends State<AddCustomFoodScreen> {
     final barcode = rawBarcode.isNotEmpty ? normalizeBarcode(rawBarcode) : null;
     final rawServingLabel = _servingLabelController.text.trim();
     final servingLabel = rawServingLabel.isNotEmpty ? rawServingLabel : null;
-    final id = 'custom_${DateTime.now().microsecondsSinceEpoch}';
+    final id =
+        widget.initialFood?.id ??
+        'custom_${DateTime.now().microsecondsSinceEpoch}';
 
     final CustomFood customFood;
     if (_basis == NutritionInputBasis.perServing) {
@@ -460,9 +500,15 @@ class _AddCustomFoodScreenState extends State<AddCustomFoodScreen> {
   }
 
   String _formatNumber(double value) {
-    return value == value.roundToDouble()
-        ? value.toStringAsFixed(0)
-        : value.toStringAsFixed(1);
+    if (value == value.roundToDouble()) {
+      return value.toStringAsFixed(0);
+    }
+    final rounded2 = (value * 100).round() / 100.0;
+    final oneDecimal = (rounded2 * 10).round() / 10.0;
+    if ((rounded2 - oneDecimal).abs() < 1e-9) {
+      return rounded2.toStringAsFixed(1);
+    }
+    return rounded2.toStringAsFixed(2);
   }
 
   @override
@@ -473,7 +519,7 @@ class _AddCustomFoodScreenState extends State<AddCustomFoodScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('カスタム食品を登録'),
+        title: Text(_isEditMode ? 'カスタム食品を編集' : 'カスタム食品を登録'),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
@@ -757,7 +803,7 @@ class _AddCustomFoodScreenState extends State<AddCustomFoodScreen> {
                 key: const Key('save_custom_food_button'),
                 onPressed: _isBusy ? null : _saveCustomFood,
                 icon: const Icon(Icons.check),
-                label: const Text('登録して使う'),
+                label: Text(_isEditMode ? '変更を保存' : '登録して使う'),
               ),
             ),
           ],

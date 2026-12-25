@@ -195,6 +195,56 @@ void main() {
       expect(stats[6].totalVolume, closeTo(2340, 0.001));
       expect(stats[6].workoutCount, 2);
     });
+
+    test('予定（planned）の筋トレはグラフ集計から除外し、実績（done）のみを集計する', () {
+      final workouts = [
+        Workout(
+          exerciseName: 'ベンチプレス',
+          weight: 60,
+          reps: 10,
+          sets: 3, // 予定 1800 -> 集計外
+          rir: 2,
+          date: DateTime(2026, 4, 15, 10, 0),
+          status: WorkoutStatus.planned,
+        ),
+        Workout(
+          exerciseName: 'スクワット',
+          weight: 80,
+          reps: 8,
+          sets: 3, // 実績 1920 -> 集計対象
+          rir: 2,
+          date: DateTime(2026, 4, 15, 18, 0),
+          status: WorkoutStatus.done,
+        ),
+        Workout(
+          exerciseName: 'デッドリフト',
+          weight: 100,
+          reps: 5,
+          sets: 3, // 予定のみの日 -> 0 になる
+          rir: 1,
+          date: DateTime(2026, 4, 14, 9, 0),
+          status: WorkoutStatus.planned,
+        ),
+      ];
+
+      final stats = aggregateDailyWorkoutVolume(
+        workouts: workouts,
+        referenceDate: referenceDate,
+        days: 7,
+      );
+
+      // 4/14 は予定のみなので 0・未実施扱い
+      expect(stats[5].date, DateTime(2026, 4, 14));
+      expect(stats[5].totalVolume, 0);
+      expect(stats[5].workoutCount, 0);
+      expect(stats[5].hasRecord, isFalse);
+
+      // 4/15 は実績のスクワットのみ集計される
+      expect(stats[6].date, DateTime(2026, 4, 15));
+      expect(stats[6].totalVolume, closeTo(1920, 0.001));
+      expect(stats[6].workoutCount, 1);
+      expect(stats[6].hasRecord, isTrue);
+    });
   });
 
   group('buildWeightTrend', () {
