@@ -12,6 +12,7 @@ import '../../services/pet_growth.dart';
 import '../../services/pet_speech.dart';
 import '../../services/pet_storage.dart';
 import '../../services/weight_storage.dart';
+import '../../services/workout_storage.dart';
 import '../../widgets/meal_card.dart';
 import '../../widgets/pet_character.dart';
 import '../../widgets/stat_card.dart';
@@ -42,13 +43,14 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final PetStorage petStorage = PetStorage();
   final MealStorage mealStorage = MealStorage();
+  final WorkoutStorage workoutStorage = WorkoutStorage();
   late final HealthService healthService;
   late final WeightStorage weightStorage;
 
   PetState petState = const PetState();
   NutritionSummary todaySummary = const NutritionSummary();
   List<Meal> todayMeals = const [];
-  Set<DateTime> recordedMealDates = const {};
+  Set<DateTime> recordedDates = const {};
   List<WeightRecord> manualWeightRecords = const [];
   HealthSnapshot healthSnapshot = const HealthSnapshot();
 
@@ -70,12 +72,13 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _loadHomeData() async {
     final loadedPet = await petStorage.loadPetState();
     final loadedMeals = await mealStorage.loadMeals();
+    final loadedWorkouts = await workoutStorage.loadWorkouts();
     final loadedWeights = await weightStorage.loadRecords();
     final loadedHealth = await healthService.fetchTodaySnapshot(now: _now);
 
     // 起動時・ホーム表示時に空いた日数分の衰退を反映する。
     // ここで保存まで上書きすると同日に何度もホームを開いたときに二重衰退するため、
-    // 表示上の計算のみ行い、実際の保存更新は食事記録時にまとめて行う。
+    // 表示上の計算のみ行い、実際の保存更新は記録時にまとめて行う。
     final decayed = applyDecay(loadedPet, _today);
 
     final filteredTodayMeals = filterMealsByDate(loadedMeals, _today);
@@ -84,7 +87,11 @@ class _HomeScreenState extends State<HomeScreen> {
       summary = summary.add(meal);
     }
 
-    final mealDates = loadedMeals.map((meal) => dateOnly(meal.date)).toSet();
+    // 連続記録日数と揃え、食事だけでなく筋トレだけの日も記録日としてカレンダーに表示する
+    final allRecordedDates = {
+      ...loadedMeals.map((meal) => dateOnly(meal.date)),
+      ...loadedWorkouts.map((workout) => dateOnly(workout.date)),
+    };
 
     if (!mounted) {
       return;
@@ -100,7 +107,7 @@ class _HomeScreenState extends State<HomeScreen> {
       petState = decayed;
       todaySummary = summary;
       todayMeals = filteredTodayMeals;
-      recordedMealDates = mealDates;
+      recordedDates = allRecordedDates;
       manualWeightRecords = loadedWeights;
       healthSnapshot = loadedHealth;
       _hasLoadedOnce = true;
@@ -303,10 +310,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
               const SizedBox(height: 14),
 
-              // 週間カレンダー（直近7日の食事記録状況）
+              // 週間カレンダー（直近7日の食事・筋トレ記録状況）
               _WeeklyCalendarCard(
                 today: _today,
-                recordedDates: recordedMealDates,
+                recordedDates: recordedDates,
               ),
 
               const SizedBox(height: 14),

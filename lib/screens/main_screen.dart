@@ -53,7 +53,7 @@ class _MainScreenState extends State<MainScreen> {
           unitPresetDatabase: widget.unitPresetDatabase,
         );
       case 2:
-        return const WorkoutScreen();
+        return WorkoutScreen(initialDate: widget.initialDate);
       case 3:
         return const GraphScreen();
       case 4:
