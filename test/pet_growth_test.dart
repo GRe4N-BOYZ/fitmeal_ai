@@ -605,5 +605,82 @@ void main() {
       expect(afterDone.streakDays, 1);
       expect(afterDone.lastRecordDate, DateTime(2026, 4, 15));
     });
+
+    test('有酸素運動は stamina に寄与し muscle・balance は変化しない（時間に応じて上限まで伸びる）', () {
+      final date = DateTime(2026, 4, 15, 7, 30);
+      final shortWalk = Workout(
+        exerciseName: '散歩',
+        date: date,
+        isCardio: true,
+        durationMinutes: 15,
+      );
+      final mediumRun = Workout(
+        exerciseName: 'ランニング',
+        date: date,
+        isCardio: true,
+        durationMinutes: 30,
+        distanceKm: 5.0,
+      );
+      final longBike = Workout(
+        exerciseName: 'サイクリング',
+        date: date,
+        isCardio: true,
+        durationMinutes: 90, // 上限60分超
+        distanceKm: 25.0,
+      );
+
+      final afterShort = applyWorkout(const PetState(), shortWalk);
+      final afterMedium = applyWorkout(const PetState(), mediumRun);
+      final afterLong = applyWorkout(const PetState(), longBike);
+
+      // すべて stamina のみが伸び、muscle / balance は初期値のまま
+      expect(afterShort.stamina, greaterThan(PetState.initialParameter));
+      expect(afterShort.muscle, PetState.initialParameter);
+      expect(afterShort.balance, PetState.initialParameter);
+      expect(afterShort.growthType, GrowthType.stamina);
+      expect(afterShort.streakDays, 1);
+
+      // 30分 -> 基礎15 + ボーナス5 = 20 EXP, 基礎1.0 + ボーナス2.0 = +3.0 stamina
+      expect(afterMedium.exp, baseCardioExp + 5);
+      expect(
+        afterMedium.stamina,
+        closeTo(PetState.initialParameter + 3.0, 1e-9),
+      );
+      expect(afterMedium.stamina, greaterThan(afterShort.stamina));
+
+      // 60分以上で上限到達
+      expect(afterLong.exp, baseCardioExp + maxCardioDurationBonusExp);
+      expect(
+        afterLong.stamina,
+        closeTo(
+          PetState.initialParameter +
+              baseCardioStaminaGain +
+              maxCardioDurationStaminaGain,
+          1e-9,
+        ),
+      );
+    });
+
+    test('予定（planned）の有酸素運動では成長せず、実績化すると stamina が伸びる', () {
+      final plannedWalk = Workout(
+        exerciseName: 'ウォーキング',
+        date: DateTime(2026, 4, 15, 8, 0),
+        isCardio: true,
+        durationMinutes: 30,
+        status: WorkoutStatus.planned,
+      );
+
+      final afterPlan = applyWorkout(const PetState(), plannedWalk);
+      expect(afterPlan.exp, 0);
+      expect(afterPlan.stamina, PetState.initialParameter);
+      expect(afterPlan.streakDays, 0);
+
+      final doneWalk = plannedWalk.completeAsActual(durationMinutes: 30);
+      final afterDone = applyWorkout(afterPlan, doneWalk);
+      expect(afterDone.exp, baseCardioExp + 5);
+      expect(afterDone.stamina, greaterThan(PetState.initialParameter));
+      expect(afterDone.muscle, PetState.initialParameter);
+      expect(afterDone.streakDays, 1);
+    });
   });
 }

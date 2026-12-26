@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme.dart';
 import '../../models/workout.dart';
 import '../../models/workout_preset.dart';
+import '../../services/workout_calorie_estimator.dart';
 import '../../services/workout_storage.dart';
 
 class AddWorkoutScreen extends StatefulWidget {
@@ -16,11 +17,15 @@ class AddWorkoutScreen extends StatefulWidget {
   /// 新規記録時の保存先日付（WorkoutScreen で選択中の日付）。未指定時は現在日時。
   final DateTime? targetDate;
 
+  /// 推定負荷・消費カロリー計算用の体重情報（未指定時は 65kg 仮定）。
+  final ResolvedBodyWeight bodyWeight;
+
   const AddWorkoutScreen({
     super.key,
     this.initialWorkout,
     this.workoutHistory,
     this.targetDate,
+    this.bodyWeight = const ResolvedBodyWeight.assumed(),
   });
 
   @override
@@ -40,12 +45,16 @@ class _AddWorkoutScreenState extends State<AddWorkoutScreen> {
   final TextEditingController _repsController = TextEditingController();
   final TextEditingController _setsController = TextEditingController();
   final TextEditingController _rirController = TextEditingController();
+  final TextEditingController _durationController = TextEditingController();
+  final TextEditingController _distanceController = TextEditingController();
 
   List<Workout> _history = const [];
   List<Workout> _recentWorkouts = const [];
   List<String> _searchCandidates = const [];
 
   ExerciseBodyPart _selectedBodyPart = ExerciseBodyPart.chest;
+  bool _isBodyweight = false;
+  bool _isCardio = false;
   Workout? _previousWorkout;
   String? _errorMessage;
 
@@ -59,9 +68,18 @@ class _AddWorkoutScreenState extends State<AddWorkoutScreen> {
     if (initial != null) {
       _exerciseController.text = initial.exerciseName;
       _weightController.text = formatWorkoutNumber(initial.weight);
-      _repsController.text = initial.reps.toString();
-      _setsController.text = initial.sets.toString();
+      _repsController.text = (initial.reps > 0 ? initial.reps : _defaultReps)
+          .toString();
+      _setsController.text = (initial.sets > 0 ? initial.sets : _defaultSets)
+          .toString();
       _rirController.text = initial.rir.toString();
+      _durationController.text =
+          (initial.durationMinutes ?? defaultCardioDurationMinutes).toString();
+      _distanceController.text = initial.distanceKm != null
+          ? formatWorkoutNumber(initial.distanceKm!)
+          : '';
+      _isCardio = initial.isCardio;
+      _isBodyweight = initial.isCardio ? false : initial.isBodyweight;
 
       final preset = findExercisePresetByName(initial.exerciseName);
       if (preset != null) {
@@ -73,6 +91,7 @@ class _AddWorkoutScreenState extends State<AddWorkoutScreen> {
       _repsController.text = _defaultReps.toString();
       _setsController.text = _defaultSets.toString();
       _rirController.text = _defaultRir.toString();
+      _durationController.text = defaultCardioDurationMinutes.toString();
     }
 
     if (widget.workoutHistory != null) {
@@ -117,6 +136,8 @@ class _AddWorkoutScreenState extends State<AddWorkoutScreen> {
     _repsController.dispose();
     _setsController.dispose();
     _rirController.dispose();
+    _durationController.dispose();
+    _distanceController.dispose();
     super.dispose();
   }
 
@@ -135,35 +156,18 @@ class _AddWorkoutScreenState extends State<AddWorkoutScreen> {
 
   /// プリセットと過去の自由入力種目の両方から検索候補を組み立てる。
   List<String> _buildSearchCandidates(String query) {
-    if (query.isEmpty) {
-      return const [];
-    }
-
-    final normalized = query.toLowerCase();
-    final seen = <String>{};
-    final results = <String>[];
-
-    // 1. 過去に記録した種目（自由入力を含む）を優先候補にする
-    for (final workout in _recentWorkouts) {
-      final name = workout.exerciseName.trim();
-      if (name.toLowerCase().contains(normalized) && seen.add(name)) {
-        results.add(name);
-      }
-    }
-
-    // 2. 定番種目プリセットから名前・キーワード・部位一致を追加
-    for (final preset in searchExercisePresets(query)) {
-      if (seen.add(preset.name)) {
-        results.add(preset.name);
-      }
-    }
+    final results = searchExerciseNames(
+      query: query,
+      recentNames: _recentWorkouts.map((w) => w.exerciseName).toList(),
+      limit: 6,
+    );
 
     // すでに1件の候補と完全一致している場合は候補リストを閉じて見通しを保つ
     if (results.length == 1 && results.first == query) {
       return const [];
     }
 
-    return results.take(6).toList();
+    return results;
   }
 
   /// 候補・プリセットチップ・最近やった種目から種目を選択する。
@@ -187,26 +191,49 @@ class _AddWorkoutScreenState extends State<AddWorkoutScreen> {
         _selectedBodyPart = preset.bodyPart;
       }
 
+      _isCardio =
+          previous?.isCardio ??
+          preset?.isCardio ??
+          inferIsCardioExercise(trimmed);
+      _isBodyweight = _isCardio
+          ? false
+          : (previous?.isBodyweight ??
+                preset?.isBodyweight ??
+                inferIsBodyweightExercise(trimmed));
+
       if (previous != null) {
         _applyWorkoutValues(previous);
       } else if (!_isEditing) {
-        // 前回記録が無い新規入力時は、自重種目なら 0kg、それ以外は 20kg を目安にする
-        final defaultWeight = (preset?.isBodyweight ?? false)
-            ? 0.0
-            : _defaultWeight;
-        _weightController.text = formatWorkoutNumber(defaultWeight);
-        _repsController.text = _defaultReps.toString();
-        _setsController.text = _defaultSets.toString();
-        _rirController.text = _defaultRir.toString();
+        if (_isCardio) {
+          _durationController.text = defaultCardioDurationMinutes.toString();
+          _distanceController.clear();
+        } else {
+          // 前回記録が無い新規入力時は、自重種目なら 0kg、それ以外は 20kg を目安にする
+          final defaultWeight = _isBodyweight ? 0.0 : _defaultWeight;
+          _weightController.text = formatWorkoutNumber(defaultWeight);
+          _repsController.text = _defaultReps.toString();
+          _setsController.text = _defaultSets.toString();
+          _rirController.text = _defaultRir.toString();
+        }
       }
     });
   }
 
   void _applyWorkoutValues(Workout source) {
-    _weightController.text = formatWorkoutNumber(source.weight);
-    _repsController.text = source.reps.toString();
-    _setsController.text = source.sets.toString();
-    _rirController.text = source.rir.toString();
+    _isCardio = source.isCardio;
+    _isBodyweight = source.isCardio ? false : source.isBodyweight;
+    if (source.isCardio) {
+      _durationController.text =
+          (source.durationMinutes ?? defaultCardioDurationMinutes).toString();
+      _distanceController.text = source.distanceKm != null
+          ? formatWorkoutNumber(source.distanceKm!)
+          : '';
+    } else {
+      _weightController.text = formatWorkoutNumber(source.weight);
+      _repsController.text = source.reps.toString();
+      _setsController.text = source.sets.toString();
+      _rirController.text = source.rir.toString();
+    }
   }
 
   void _clearExercise() {
@@ -230,7 +257,18 @@ class _AddWorkoutScreenState extends State<AddWorkoutScreen> {
     });
   }
 
-  /// 整数項目（回数・セット数・RIR）を 1 刻みで増減する。
+  /// 有酸素距離を 0.5km 刻みで増減する（0以下は空欄に戻す）。
+  void _stepDistance(double delta) {
+    final current = double.tryParse(_distanceController.text.trim()) ?? 0.0;
+    final rawNext = current + delta;
+    final rounded = rawNext <= 0.0 ? 0.0 : (rawNext * 10).round() / 10.0;
+    setState(() {
+      _errorMessage = null;
+      _distanceController.text = rounded > 0 ? formatWorkoutNumber(rounded) : '';
+    });
+  }
+
+  /// 整数項目（回数・セット数・RIR・時間）を刻み値で増減する。
   void _stepInt(TextEditingController controller, int delta, {required int min}) {
     final current = int.tryParse(controller.text.trim()) ?? min;
     final next = current + delta;
@@ -242,11 +280,21 @@ class _AddWorkoutScreenState extends State<AddWorkoutScreen> {
   }
 
   double? _calculateCurrentVolume() {
-    final weight = double.tryParse(_weightController.text.trim());
+    if (_isCardio) {
+      return null;
+    }
+    final rawWeight = _weightController.text.trim();
+    final weight = (_isBodyweight && rawWeight.isEmpty)
+        ? 0.0
+        : double.tryParse(rawWeight);
     final reps = int.tryParse(_repsController.text.trim());
     final sets = int.tryParse(_setsController.text.trim());
     if (weight == null || weight < 0 || reps == null || reps <= 0 || sets == null || sets <= 0) {
       return null;
+    }
+    if (_isBodyweight) {
+      final factor = resolveBodyweightFactor(_exerciseController.text.trim());
+      return (widget.bodyWeight.weightKg * factor + weight) * reps * sets;
     }
     return weight * reps * sets;
   }
@@ -276,17 +324,54 @@ class _AddWorkoutScreenState extends State<AddWorkoutScreen> {
 
   void _saveWorkout() {
     final exerciseName = _exerciseController.text.trim();
-    final weight = double.tryParse(_weightController.text.trim());
-    final reps = int.tryParse(_repsController.text.trim());
-    final sets = int.tryParse(_setsController.text.trim());
-    final rir = int.tryParse(_rirController.text.trim());
-
     if (exerciseName.isEmpty) {
       setState(() {
         _errorMessage = '種目名を入力または選択してください';
       });
       return;
     }
+
+    if (_isCardio) {
+      final duration = int.tryParse(_durationController.text.trim());
+      final rawDistance = _distanceController.text.trim();
+      final parsedDistance = rawDistance.isEmpty
+          ? null
+          : double.tryParse(rawDistance);
+
+      if (duration == null || duration <= 0) {
+        setState(() {
+          _errorMessage = '時間は 1 以上の整数（分）で入力してください';
+        });
+        return;
+      }
+      if (rawDistance.isNotEmpty &&
+          (parsedDistance == null || parsedDistance < 0)) {
+        setState(() {
+          _errorMessage = '距離は 0 以上の数値で入力してください';
+        });
+        return;
+      }
+
+      final workout = Workout(
+        exerciseName: exerciseName,
+        isCardio: true,
+        durationMinutes: duration,
+        distanceKm: (parsedDistance != null && parsedDistance > 0)
+            ? parsedDistance
+            : null,
+        date: _resolveRecordDate(),
+      );
+      Navigator.pop(context, workout);
+      return;
+    }
+
+    final rawWeight = _weightController.text.trim();
+    final weight = (_isBodyweight && rawWeight.isEmpty)
+        ? 0.0
+        : double.tryParse(rawWeight);
+    final reps = int.tryParse(_repsController.text.trim());
+    final sets = int.tryParse(_setsController.text.trim());
+    final rir = int.tryParse(_rirController.text.trim());
 
     if (weight == null || weight < 0) {
       setState(() {
@@ -322,6 +407,7 @@ class _AddWorkoutScreenState extends State<AddWorkoutScreen> {
       reps: reps,
       sets: sets,
       rir: rir,
+      isBodyweight: _isBodyweight,
       date: _resolveRecordDate(),
     );
 
@@ -334,6 +420,41 @@ class _AddWorkoutScreenState extends State<AddWorkoutScreen> {
     final textTheme = theme.textTheme;
     final colorScheme = theme.colorScheme;
     final currentVolume = _calculateCurrentVolume();
+    final parsedDuration = int.tryParse(_durationController.text.trim());
+    final parsedDistance = double.tryParse(_distanceController.text.trim());
+    final currentDuration =
+        (_isCardio && parsedDuration != null && parsedDuration > 0)
+        ? parsedDuration
+        : null;
+    final parsedReps = int.tryParse(_repsController.text.trim());
+    final parsedSets = int.tryParse(_setsController.text.trim());
+    final currentTotalReps =
+        (!_isCardio &&
+            parsedReps != null &&
+            parsedReps > 0 &&
+            parsedSets != null &&
+            parsedSets > 0)
+        ? parsedReps * parsedSets
+        : null;
+    final calorieEstimate = _isCardio
+        ? (currentDuration != null
+              ? estimateCardioCalories(
+                  exerciseName: _exerciseController.text.trim(),
+                  durationMinutes: currentDuration,
+                  bodyWeight: widget.bodyWeight,
+                )
+              : null)
+        : ((parsedReps != null &&
+                  parsedReps > 0 &&
+                  parsedSets != null &&
+                  parsedSets > 0)
+              ? estimateExerciseCalories(
+                  exerciseName: _exerciseController.text.trim(),
+                  reps: parsedReps,
+                  sets: parsedSets,
+                  bodyWeight: widget.bodyWeight,
+                )
+              : null);
 
     return Scaffold(
       appBar: AppBar(
@@ -384,8 +505,7 @@ class _AddWorkoutScreenState extends State<AddWorkoutScreen> {
                       title: Text(name),
                       subtitle: prev != null
                           ? Text(
-                              '前回: ${formatWorkoutNumber(prev.weight)}kg × '
-                              '${prev.reps}回 × ${prev.sets}セット',
+                              '前回: ${formatWorkoutSpec(weight: prev.weight, reps: prev.reps, sets: prev.sets, isBodyweight: prev.isBodyweight, isCardio: prev.isCardio, durationMinutes: prev.durationMinutes, distanceKm: prev.distanceKm)}',
                             )
                           : null,
                       onTap: () => _selectExercise(name),
@@ -406,7 +526,7 @@ class _AddWorkoutScreenState extends State<AddWorkoutScreen> {
 
             const SizedBox(height: 16),
 
-            // 重量・回数・セット数・RIR のステッパー＋直接入力カード
+            // 重量・回数・セット数・RIR または 有酸素（時間・距離）のステッパー＋直接入力カード
             Card(
               margin: EdgeInsets.zero,
               child: Padding(
@@ -414,68 +534,171 @@ class _AddWorkoutScreenState extends State<AddWorkoutScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _NumberStepperRow(
-                      label: '重量',
-                      helperText: '2.5kg刻み（自重は0kg）',
-                      suffixText: 'kg',
-                      controller: _weightController,
-                      allowDecimal: true,
-                      fieldKey: const Key('weight_field'),
-                      decrementKey: const Key('weight_decrement'),
-                      incrementKey: const Key('weight_increment'),
-                      onDecrement: () => _stepWeight(-2.5),
-                      onIncrement: () => _stepWeight(2.5),
-                      onChanged: (_) => setState(() => _errorMessage = null),
-                    ),
-                    const Divider(height: 24),
-                    _NumberStepperRow(
-                      label: '回数',
-                      helperText: '1回刻み',
-                      suffixText: '回',
-                      controller: _repsController,
-                      allowDecimal: false,
-                      fieldKey: const Key('reps_field'),
-                      decrementKey: const Key('reps_decrement'),
-                      incrementKey: const Key('reps_increment'),
-                      onDecrement: () => _stepInt(_repsController, -1, min: 1),
-                      onIncrement: () => _stepInt(_repsController, 1, min: 1),
-                      onChanged: (_) => setState(() => _errorMessage = null),
-                    ),
-                    const Divider(height: 24),
-                    _NumberStepperRow(
-                      label: 'セット数',
-                      helperText: '1セット刻み',
-                      suffixText: 'セット',
-                      controller: _setsController,
-                      allowDecimal: false,
-                      fieldKey: const Key('sets_field'),
-                      decrementKey: const Key('sets_decrement'),
-                      incrementKey: const Key('sets_increment'),
-                      onDecrement: () => _stepInt(_setsController, -1, min: 1),
-                      onIncrement: () => _stepInt(_setsController, 1, min: 1),
-                      onChanged: (_) => setState(() => _errorMessage = null),
-                    ),
-                    const Divider(height: 24),
-                    _NumberStepperRow(
-                      label: '余裕（RIR）',
-                      helperText: 'あと何回できたか（0=限界）',
-                      suffixText: '回余裕',
-                      controller: _rirController,
-                      allowDecimal: false,
-                      fieldKey: const Key('rir_field'),
-                      decrementKey: const Key('rir_decrement'),
-                      incrementKey: const Key('rir_increment'),
-                      onDecrement: () => _stepInt(_rirController, -1, min: 0),
-                      onIncrement: () => _stepInt(_rirController, 1, min: 0),
-                      onChanged: (_) => setState(() => _errorMessage = null),
-                    ),
+                    if (_isCardio) ...[
+                      SwitchListTile(
+                        key: const Key('cardio_toggle'),
+                        value: _isCardio,
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        title: Text(
+                          '有酸素運動（時間・距離で記録）',
+                          style: textTheme.bodyMedium,
+                        ),
+                        onChanged: (value) {
+                          setState(() {
+                            _isCardio = value;
+                            _errorMessage = null;
+                          });
+                        },
+                      ),
+                      const Divider(height: 16),
+                      _NumberStepperRow(
+                        label: '時間',
+                        helperText: '5分刻み（直接入力可）',
+                        suffixText: '分',
+                        controller: _durationController,
+                        allowDecimal: false,
+                        fieldKey: const Key('duration_field'),
+                        decrementKey: const Key('duration_decrement'),
+                        incrementKey: const Key('duration_increment'),
+                        onDecrement: () =>
+                            _stepInt(_durationController, -5, min: 1),
+                        onIncrement: () =>
+                            _stepInt(_durationController, 5, min: 1),
+                        onChanged: (_) => setState(() => _errorMessage = null),
+                      ),
+                      const Divider(height: 24),
+                      _NumberStepperRow(
+                        label: '距離（任意）',
+                        helperText: '空欄でもOK（0.5km刻み）',
+                        suffixText: 'km',
+                        controller: _distanceController,
+                        allowDecimal: true,
+                        fieldKey: const Key('distance_field'),
+                        decrementKey: const Key('distance_decrement'),
+                        incrementKey: const Key('distance_increment'),
+                        onDecrement: () => _stepDistance(-0.5),
+                        onIncrement: () => _stepDistance(0.5),
+                        onChanged: (_) => setState(() => _errorMessage = null),
+                      ),
+                    ] else ...[
+                      SwitchListTile(
+                        key: const Key('bodyweight_toggle'),
+                        value: _isBodyweight,
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        title: Text(
+                          '自重種目（重量入力を任意にする）',
+                          style: textTheme.bodyMedium,
+                        ),
+                        onChanged: (value) {
+                          setState(() {
+                            _isBodyweight = value;
+                            _errorMessage = null;
+                            if (value) {
+                              final currentW = double.tryParse(
+                                _weightController.text.trim(),
+                              );
+                              if (currentW == _defaultWeight) {
+                                _weightController.text = '0';
+                              }
+                            } else if (_weightController.text.trim().isEmpty) {
+                              _weightController.text = formatWorkoutNumber(
+                                _defaultWeight,
+                              );
+                            }
+                          });
+                        },
+                      ),
+                      SwitchListTile(
+                        key: const Key('cardio_toggle'),
+                        value: _isCardio,
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        title: Text(
+                          '有酸素運動（時間・距離で記録）',
+                          style: textTheme.bodyMedium,
+                        ),
+                        onChanged: (value) {
+                          setState(() {
+                            _isCardio = value;
+                            if (value) {
+                              _isBodyweight = false;
+                              if (_durationController.text.trim().isEmpty) {
+                                _durationController.text =
+                                    defaultCardioDurationMinutes.toString();
+                              }
+                            }
+                            _errorMessage = null;
+                          });
+                        },
+                      ),
+                      const Divider(height: 16),
+                      _NumberStepperRow(
+                        label: _isBodyweight ? '追加重量（任意）' : '重量',
+                        helperText: _isBodyweight
+                            ? '空欄または0kgで自重のみ'
+                            : '2.5kg刻み（自重は0kg）',
+                        suffixText: 'kg',
+                        controller: _weightController,
+                        allowDecimal: true,
+                        fieldKey: const Key('weight_field'),
+                        decrementKey: const Key('weight_decrement'),
+                        incrementKey: const Key('weight_increment'),
+                        onDecrement: () => _stepWeight(-2.5),
+                        onIncrement: () => _stepWeight(2.5),
+                        onChanged: (_) => setState(() => _errorMessage = null),
+                      ),
+                      const Divider(height: 24),
+                      _NumberStepperRow(
+                        label: '回数',
+                        helperText: '1回刻み',
+                        suffixText: '回',
+                        controller: _repsController,
+                        allowDecimal: false,
+                        fieldKey: const Key('reps_field'),
+                        decrementKey: const Key('reps_decrement'),
+                        incrementKey: const Key('reps_increment'),
+                        onDecrement: () => _stepInt(_repsController, -1, min: 1),
+                        onIncrement: () => _stepInt(_repsController, 1, min: 1),
+                        onChanged: (_) => setState(() => _errorMessage = null),
+                      ),
+                      const Divider(height: 24),
+                      _NumberStepperRow(
+                        label: 'セット数',
+                        helperText: '1セット刻み',
+                        suffixText: 'セット',
+                        controller: _setsController,
+                        allowDecimal: false,
+                        fieldKey: const Key('sets_field'),
+                        decrementKey: const Key('sets_decrement'),
+                        incrementKey: const Key('sets_increment'),
+                        onDecrement: () => _stepInt(_setsController, -1, min: 1),
+                        onIncrement: () => _stepInt(_setsController, 1, min: 1),
+                        onChanged: (_) => setState(() => _errorMessage = null),
+                      ),
+                      const Divider(height: 24),
+                      _NumberStepperRow(
+                        label: '余裕（RIR）',
+                        helperText: 'あと何回できたか（0=限界）',
+                        suffixText: '回余裕',
+                        controller: _rirController,
+                        allowDecimal: false,
+                        fieldKey: const Key('rir_field'),
+                        decrementKey: const Key('rir_decrement'),
+                        incrementKey: const Key('rir_increment'),
+                        onDecrement: () => _stepInt(_rirController, -1, min: 0),
+                        onIncrement: () => _stepInt(_rirController, 1, min: 0),
+                        onChanged: (_) => setState(() => _errorMessage = null),
+                      ),
+                    ],
                   ],
                 ),
               ),
             ),
 
-            // ボリュームのリアルタイム表示
-            if (currentVolume != null) ...[
+            // 有酸素プレビュー または ボリューム・推定消費カロリーのリアルタイム表示
+            if (_isCardio && currentDuration != null) ...[
               const SizedBox(height: 12),
               Card(
                 margin: EdgeInsets.zero,
@@ -484,23 +707,122 @@ class _AddWorkoutScreenState extends State<AddWorkoutScreen> {
                     horizontal: 16,
                     vertical: 12,
                   ),
-                  child: Row(
+                  child: Column(
                     children: [
-                      const Icon(
-                        Icons.fitness_center_rounded,
-                        size: 18,
-                        color: AppColors.protein,
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.directions_run_rounded,
+                            size: 18,
+                            color: AppColors.expBar,
+                          ),
+                          const SizedBox(width: 8),
+                          Text('今回の有酸素', style: textTheme.titleSmall),
+                          const Spacer(),
+                          Text(
+                            formatCardioSpec(
+                              durationMinutes: currentDuration,
+                              distanceKm:
+                                  (parsedDistance != null && parsedDistance > 0)
+                                  ? parsedDistance
+                                  : null,
+                            ),
+                            key: const Key('volume_preview_text'),
+                            style: textTheme.titleMedium?.copyWith(
+                              color: AppColors.expBar,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 8),
-                      Text('今回のボリューム', style: textTheme.titleSmall),
-                      const Spacer(),
-                      Text(
-                        '${formatWorkoutNumber(currentVolume)} kg',
-                        key: const Key('volume_preview_text'),
-                        style: textTheme.titleMedium?.copyWith(
-                          color: AppColors.protein,
+                      if (calorieEstimate != null) ...[
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.local_fire_department_rounded,
+                              size: 16,
+                              color: AppColors.calories,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              '推定消費（METs ${calorieEstimate.mets.toStringAsFixed(1)}・${widget.bodyWeight.noteLabel}）',
+                              style: textTheme.bodySmall,
+                            ),
+                            const Spacer(),
+                            Text(
+                              '約 ${calorieEstimate.roundedCalories} kcal',
+                              key: const Key('calories_preview_text'),
+                              style: textTheme.titleSmall?.copyWith(
+                                color: AppColors.calories,
+                              ),
+                            ),
+                          ],
                         ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ] else if (currentVolume != null) ...[
+              const SizedBox(height: 12),
+              Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.fitness_center_rounded,
+                            size: 18,
+                            color: AppColors.protein,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            _isBodyweight ? '合計回数 / 推定負荷' : '今回のボリューム',
+                            style: textTheme.titleSmall,
+                          ),
+                          const Spacer(),
+                          Text(
+                            _isBodyweight && currentTotalReps != null
+                                ? '$currentTotalReps回（${formatWorkoutNumber(currentVolume)} kg）'
+                                : '${formatWorkoutNumber(currentVolume)} kg',
+                            key: const Key('volume_preview_text'),
+                            style: textTheme.titleMedium?.copyWith(
+                              color: AppColors.protein,
+                            ),
+                          ),
+                        ],
                       ),
+                      if (calorieEstimate != null) ...[
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.local_fire_department_rounded,
+                              size: 16,
+                              color: AppColors.calories,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              '推定消費（${widget.bodyWeight.noteLabel}）',
+                              style: textTheme.bodySmall,
+                            ),
+                            const Spacer(),
+                            Text(
+                              '約 ${calorieEstimate.roundedCalories} kcal',
+                              key: const Key('calories_preview_text'),
+                              style: textTheme.titleSmall?.copyWith(
+                                color: AppColors.calories,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -649,16 +971,16 @@ class _AddWorkoutScreenState extends State<AddWorkoutScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '前回: ${formatWorkoutNumber(previous.weight)}kg × '
-                    '${previous.reps}回 × ${previous.sets}セット',
+                    '前回: ${formatWorkoutSpec(weight: previous.weight, reps: previous.reps, sets: previous.sets, isBodyweight: previous.isBodyweight, isCardio: previous.isCardio, durationMinutes: previous.durationMinutes, distanceKm: previous.distanceKm)}',
                     style: textTheme.titleSmall?.copyWith(
                       color: colorScheme.primary,
                     ),
                   ),
-                  Text(
-                    'RIR ${previous.rir}',
-                    style: textTheme.bodySmall,
-                  ),
+                  if (!previous.isCardio)
+                    Text(
+                      'RIR ${previous.rir}',
+                      style: textTheme.bodySmall,
+                    ),
                 ],
               ),
             ),

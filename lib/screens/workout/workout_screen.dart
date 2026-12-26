@@ -2,10 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
 import '../../models/meal.dart';
+import '../../models/weight_record.dart';
 import '../../models/workout.dart';
 import '../../models/workout_menu_exercise.dart';
+import '../../services/health_service.dart';
 import '../../services/pet_growth.dart';
 import '../../services/pet_storage.dart';
+import '../../services/weight_storage.dart';
+import '../../services/workout_calorie_estimator.dart';
 import '../../services/workout_storage.dart';
 import 'workout_sheets.dart';
 
@@ -16,10 +20,16 @@ class WorkoutScreen extends StatefulWidget {
   /// テストから基準日を固定できるようにする任意パラメータ（通常時は現在日を使用）。
   final DateTime? initialDate;
 
+  /// 自重推定負荷・消費カロリー推定に使う体重取得サービス（テスト用差し替え可）。
+  final WeightStorage? weightStorage;
+  final HealthService? healthService;
+
   const WorkoutScreen({
     super.key,
     this.selectedExercises,
     this.initialDate,
+    this.weightStorage,
+    this.healthService,
   });
 
   @override
@@ -29,7 +39,11 @@ class WorkoutScreen extends StatefulWidget {
 class _WorkoutScreenState extends State<WorkoutScreen> {
   final WorkoutStorage _workoutStorage = WorkoutStorage();
   final PetStorage _petStorage = PetStorage();
+  late final WeightStorage _weightStorage;
+  late final HealthService _healthService;
   final List<Workout> _workouts = [];
+  List<WeightRecord> _manualWeights = const [];
+  WeightRecord? _latestHealthWeight;
 
   // 画面に表示・集計する対象日（時刻は切り捨てて年月日のみで管理する）
   late DateTime _selectedDate;
@@ -41,15 +55,32 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
   List<Workout> get _selectedDateWorkouts =>
       filterWorkoutsByDate(_workouts, _selectedDate);
 
+  /// 推定負荷・消費カロリー計算に用いる最新体重（手入力/Health Connect優先、無ければ65kg仮定）。
+  ResolvedBodyWeight get _resolvedBodyWeight => resolveBodyWeightForEstimation(
+    manualRecords: _manualWeights,
+    healthRecords: _latestHealthWeight != null
+        ? [_latestHealthWeight!]
+        : const [],
+  );
+
   @override
   void initState() {
     super.initState();
+    _weightStorage = widget.weightStorage ?? WeightStorage();
+    _healthService = widget.healthService ?? HealthService();
     _selectedDate = _today;
     _initializeWorkouts();
   }
 
   Future<void> _initializeWorkouts() async {
     final savedWorkouts = await _workoutStorage.loadWorkouts();
+    List<WeightRecord> savedWeights = const [];
+    try {
+      savedWeights = await _weightStorage.loadRecords();
+    } catch (_) {
+      savedWeights = const [];
+    }
+
     if (!mounted) {
       return;
     }
@@ -58,12 +89,30 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       _workouts
         ..clear()
         ..addAll(savedWorkouts);
+      _manualWeights = savedWeights;
     });
+
+    // Health Connect の最新体重も非同期で補完取得する（未連携・非対応環境では無視）
+    _loadHealthWeight();
 
     // 旧ルート経由でメニュー種目が渡されていた場合は対象日の記録として展開する
     final initialExercises = widget.selectedExercises;
     if (initialExercises != null && initialExercises.isNotEmpty) {
       await _expandExercisesToSelectedDate(initialExercises);
+    }
+  }
+
+  Future<void> _loadHealthWeight() async {
+    try {
+      final weight = await _healthService.getLatestWeight(now: _today);
+      if (!mounted || weight == null) {
+        return;
+      }
+      setState(() {
+        _latestHealthWeight = weight;
+      });
+    } catch (_) {
+      // 未対応環境やテスト環境では手入力・65kg仮定のまま継続する
     }
   }
 
@@ -125,6 +174,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
         targetDate: _selectedDate,
         initialTab: initialTab,
         initialStatus: initialStatus,
+        bodyWeight: _resolvedBodyWeight,
       ),
     );
 
@@ -190,6 +240,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       builder: (context) => WorkoutEditSheet(
         initialWorkout: target,
         workoutHistory: List<Workout>.unmodifiable(_workouts),
+        bodyWeight: _resolvedBodyWeight,
       ),
     );
 
@@ -238,6 +289,10 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
           reps: exercise.reps,
           sets: exercise.sets,
           rir: exercise.rir,
+          isBodyweight: exercise.isBodyweight,
+          isCardio: exercise.isCardio,
+          durationMinutes: exercise.durationMinutes,
+          distanceKm: exercise.distanceKm,
           // メニュー内の並び順が同日の履歴順と一致するよう秒を1秒ずつずらす
           date: _buildRecordDateTime(offsetSeconds: i),
         ),
@@ -357,12 +412,20 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     );
   }
 
-  /// 対象日の実績ボリューム・種目数・セット数と、予定がある場合の達成率・ギャップをまとめたサマリーカード。
+  /// 対象日の実績ボリューム・種目数・セット数・推定消費カロリーと、予定がある場合の達成率・ギャップをまとめたサマリーカード。
   Widget _buildSummaryCard(List<Workout> dayWorkouts) {
     final theme = Theme.of(context);
     final textTheme = theme.textTheme;
     final colorScheme = theme.colorScheme;
-    final progress = calculateDailyWorkoutProgress(dayWorkouts);
+    final bodyWeight = _resolvedBodyWeight;
+    final progress = calculateDailyWorkoutProgress(
+      dayWorkouts,
+      bodyWeightKg: bodyWeight.weightKg,
+    );
+    final calorieSummary = estimateDailyWorkoutCalories(
+      dayWorkouts,
+      bodyWeight: bodyWeight,
+    );
     final cardTitle = _isToday
         ? '今日のトレーニングサマリー'
         : '${_selectedDate.month}月${_selectedDate.day}日のサマリー';
@@ -377,45 +440,100 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
           children: [
             Text(cardTitle, style: textTheme.titleLarge),
             const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: const BoxDecoration(
-                    color: AppColors.protein,
-                    shape: BoxShape.circle,
+            if (progress.isCardioOnly)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: const BoxDecoration(
+                      color: AppColors.expBar,
+                      shape: BoxShape.circle,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Text.rich(
-                  TextSpan(
-                    children: [
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text.rich(
                       TextSpan(
-                        text: '総ボリューム  ',
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        children: [
+                          TextSpan(
+                            text: '有酸素時間  ',
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          TextSpan(
+                            text: '${progress.actualCardioMinutes}',
+                            style: textTheme.headlineMedium?.copyWith(
+                              color: AppColors.expBar,
+                            ),
+                          ),
+                          TextSpan(
+                            text: ' 分',
+                            style: textTheme.titleMedium?.copyWith(
+                              color: AppColors.expBar,
+                            ),
+                          ),
+                        ],
                       ),
-                      TextSpan(
-                        text: formatWorkoutNumber(progress.actualVolume),
-                        style: textTheme.headlineMedium?.copyWith(
-                          color: AppColors.protein,
-                        ),
-                      ),
-                      TextSpan(
-                        text: ' kg',
-                        style: textTheme.titleMedium?.copyWith(
-                          color: AppColors.protein,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
+                ],
+              )
+            else
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: const BoxDecoration(
+                      color: AppColors.protein,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: '総ボリューム  ',
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          TextSpan(
+                            text: formatWorkoutNumber(progress.actualVolume),
+                            style: textTheme.headlineMedium?.copyWith(
+                              color: AppColors.protein,
+                            ),
+                          ),
+                          TextSpan(
+                            text: ' kg',
+                            style: textTheme.titleMedium?.copyWith(
+                              color: AppColors.protein,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            if (progress.hasBodyweight) ...[
+              const SizedBox(height: 4),
+              Text(
+                '※自重種目は推定負荷（${bodyWeight.noteLabel}×係数）で換算 / 実績合計 ${progress.actualTotalReps}回',
+                key: const Key('workout_summary_bodyweight_note'),
+                style: textTheme.labelSmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
                 ),
-              ],
-            ),
+              ),
+            ],
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
@@ -425,10 +543,27 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                   icon: Icons.fitness_center_rounded,
                   label: '${progress.doneCount} 種目',
                 ),
-                _SummaryPill(
-                  icon: Icons.repeat_rounded,
-                  label: '${progress.doneSets} セット',
-                ),
+                if (!progress.isCardioOnly)
+                  _SummaryPill(
+                    icon: Icons.repeat_rounded,
+                    label: '${progress.doneSets} セット',
+                  ),
+                if (progress.hasBodyweight && progress.actualTotalReps > 0)
+                  _SummaryPill(
+                    icon: Icons.accessibility_new_rounded,
+                    label: '計 ${progress.actualTotalReps} 回',
+                  ),
+                if (progress.actualCardioMinutes > 0 && !progress.isCardioOnly)
+                  _SummaryPill(
+                    icon: Icons.directions_run_rounded,
+                    label: '有酸素 ${progress.actualCardioMinutes} 分',
+                  ),
+                if (progress.actualCardioDistanceKm > 0)
+                  _SummaryPill(
+                    icon: Icons.route_rounded,
+                    label:
+                        '計 ${formatWorkoutNumber(progress.actualCardioDistanceKm)} km',
+                  ),
                 if (progress.remainingPlannedCount > 0)
                   _SummaryPill(
                     icon: Icons.event_note_rounded,
@@ -436,6 +571,67 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                   ),
               ],
             ),
+            if (calorieSummary.hasEstimate) ...[
+              const SizedBox(height: 12),
+              Container(
+                key: const Key('workout_summary_estimated_calories'),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.calories.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.local_fire_department_rounded,
+                      size: 18,
+                      color: AppColors.calories,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '推定消費 約 ${calorieSummary.roundedCalories} kcal',
+                            style: textTheme.titleSmall?.copyWith(
+                              color: AppColors.calories,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          Text(
+                            'METs目安・約${calorieSummary.totalDurationMinutes.toStringAsFixed(0)}分（${bodyWeight.noteLabel}）',
+                            style: textTheme.labelSmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.calories.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '推定',
+                        style: textTheme.labelSmall?.copyWith(
+                          color: AppColors.calories,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             if (progress.hasPlan) ...[
               const Divider(height: 24),
               _buildAchievementSection(progress),
@@ -492,26 +688,73 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
           backgroundColor: accentColor.withValues(alpha: 0.16),
         ),
         const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                '予定 ${formatWorkoutNumber(progress.plannedVolume)} kg / '
-                '実績 ${formatWorkoutNumber(progress.actualVolume)} kg',
-                style: textTheme.bodySmall,
-              ),
-            ),
-            if (gap != null)
-              Text(
-                '差 ${formatSignedWorkoutNumber(gap)} kg',
-                key: const Key('workout_daily_gap_text'),
-                style: textTheme.labelMedium?.copyWith(
-                  color: gap >= 0 ? AppColors.expBar : AppColors.fat,
-                  fontWeight: FontWeight.bold,
+        if (progress.isCardioOnly)
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '予定 ${progress.plannedCardioMinutes} 分 / '
+                  '実績 ${progress.actualCardioMinutes} 分',
+                  style: textTheme.bodySmall,
                 ),
               ),
+              if (progress.cardioDurationGap != null)
+                Text(
+                  '差 ${formatSignedWorkoutInt(progress.cardioDurationGap!)} 分',
+                  key: const Key('workout_daily_gap_text'),
+                  style: textTheme.labelMedium?.copyWith(
+                    color: progress.cardioDurationGap! >= 0
+                        ? AppColors.expBar
+                        : AppColors.fat,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+            ],
+          )
+        else ...[
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '予定 ${formatWorkoutNumber(progress.plannedVolume)} kg / '
+                  '実績 ${formatWorkoutNumber(progress.actualVolume)} kg',
+                  style: textTheme.bodySmall,
+                ),
+              ),
+              if (gap != null)
+                Text(
+                  '差 ${formatSignedWorkoutNumber(gap)} kg',
+                  key: const Key('workout_daily_gap_text'),
+                  style: textTheme.labelMedium?.copyWith(
+                    color: gap >= 0 ? AppColors.expBar : AppColors.fat,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+            ],
+          ),
+          if (progress.hasBodyweight && progress.plannedTotalReps > 0) ...[
+            const SizedBox(height: 4),
+            Text(
+              '回数合計: 予定 ${progress.plannedTotalReps}回 / 実績 ${progress.actualTotalReps}回'
+              '（差 ${formatSignedWorkoutInt(progress.repsGap ?? 0)}回）',
+              key: const Key('workout_daily_reps_gap_text'),
+              style: textTheme.labelSmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
           ],
-        ),
+          if (progress.plannedCardioMinutes > 0) ...[
+            const SizedBox(height: 4),
+            Text(
+              '有酸素: 予定 ${progress.plannedCardioMinutes}分 / 実績 ${progress.actualCardioMinutes}分'
+              '（差 ${formatSignedWorkoutInt(progress.cardioDurationGap ?? 0)}分）',
+              key: const Key('workout_daily_cardio_gap_text'),
+              style: textTheme.labelSmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ],
       ],
     );
   }
@@ -559,7 +802,20 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     final colorScheme = theme.colorScheme;
     final globalIndex = _workouts.indexOf(workout);
     final isPlanned = workout.isPlanned;
-    final gap = workout.volumeGap;
+    final bodyWeight = _resolvedBodyWeight;
+    final effectiveVol = workout.effectiveVolume(
+      bodyWeightKg: bodyWeight.weightKg,
+    );
+    final plannedEffVol = workout.plannedEffectiveVolume(
+      bodyWeightKg: bodyWeight.weightKg,
+    );
+    final gap = workout.effectiveVolumeGap(bodyWeightKg: bodyWeight.weightKg);
+    final repsGap = workout.repsGap;
+    final durationGap = workout.durationGap;
+    final calorieEstimate = estimateWorkoutCalories(
+      workout,
+      bodyWeight: bodyWeight,
+    );
 
     final previousWorkout = isPlanned
         ? null
@@ -568,6 +824,18 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
             workout,
             targetIndex: globalIndex >= 0 ? globalIndex : null,
           );
+
+    final volumeLabel = workout.isCardio
+        ? (isPlanned
+              ? '予定消費 約 ${calorieEstimate.roundedCalories} kcal'
+              : '推定消費 約 ${calorieEstimate.roundedCalories} kcal')
+        : (workout.isBodyweight
+              ? (isPlanned
+                    ? '予定 ${workout.totalReps}回（推定負荷 ${formatWorkoutNumber(effectiveVol)} kg）'
+                    : '合計 ${workout.totalReps}回（推定負荷 ${formatWorkoutNumber(effectiveVol)} kg）')
+              : (isPlanned
+                    ? '予定ボリューム ${formatWorkoutNumber(workout.volume)} kg'
+                    : 'ボリューム ${formatWorkoutNumber(workout.volume)} kg'));
 
     final cardContent = Padding(
       padding: const EdgeInsets.all(16),
@@ -582,18 +850,28 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                 decoration: BoxDecoration(
                   color: isPlanned
                       ? colorScheme.surfaceContainerHighest
-                      : colorScheme.primaryContainer.withValues(alpha: 0.6),
+                      : (workout.isCardio
+                            ? AppColors.expBar.withValues(alpha: 0.16)
+                            : colorScheme.primaryContainer.withValues(
+                                alpha: 0.6,
+                              )),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 alignment: Alignment.center,
                 child: Icon(
                   isPlanned
                       ? Icons.event_note_rounded
-                      : Icons.fitness_center_rounded,
+                      : (workout.isCardio
+                            ? _cardioIconFor(workout.exerciseName)
+                            : (workout.isBodyweight
+                                  ? Icons.accessibility_new_rounded
+                                  : Icons.fitness_center_rounded)),
                   size: 19,
                   color: isPlanned
                       ? colorScheme.onSurfaceVariant
-                      : colorScheme.primary,
+                      : (workout.isCardio
+                            ? AppColors.expBar
+                            : colorScheme.primary),
                 ),
               ),
               const SizedBox(width: 10),
@@ -611,8 +889,49 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
+                    if (workout.isCardio) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        key: Key('workout_cardio_badge_$globalIndex'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.expBar.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '有酸素',
+                          style: textTheme.labelSmall?.copyWith(
+                            color: AppColors.expBar,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ] else if (workout.isBodyweight) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        key: Key('workout_bodyweight_badge_$globalIndex'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.carbs.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '自重',
+                          style: textTheme.labelSmall?.copyWith(
+                            color: AppColors.carbs,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
                     if (isPlanned) ...[
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
                       Container(
                         key: Key('workout_planned_badge_$globalIndex'),
                         padding: const EdgeInsets.symmetric(
@@ -634,7 +953,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                         ),
                       ),
                     ] else if (workout.hasPlan) ...[
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
                       Container(
                         key: Key('workout_done_badge_$globalIndex'),
                         padding: const EdgeInsets.symmetric(
@@ -677,8 +996,15 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
             children: [
               Expanded(
                 child: Text(
-                  '${formatWorkoutNumber(workout.weight)}kg × '
-                  '${workout.reps}回 × ${workout.sets}セット',
+                  formatWorkoutSpec(
+                    weight: workout.weight,
+                    reps: workout.reps,
+                    sets: workout.sets,
+                    isBodyweight: workout.isBodyweight,
+                    isCardio: workout.isCardio,
+                    durationMinutes: workout.durationMinutes,
+                    distanceKm: workout.distanceKm,
+                  ),
                   style: textTheme.titleMedium?.copyWith(
                     color: isPlanned
                         ? colorScheme.onSurfaceVariant
@@ -686,38 +1012,41 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                   ),
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 3,
-                ),
-                decoration: BoxDecoration(
-                  color: colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  'RIR ${workout.rir}',
-                  style: textTheme.labelMedium?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
+              if (!workout.isCardio)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    'RIR ${workout.rir}',
+                    style: textTheme.labelMedium?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
           const SizedBox(height: 8),
           Row(
             children: [
-              Text(
-                isPlanned
-                    ? '予定ボリューム ${formatWorkoutNumber(workout.volume)} kg'
-                    : 'ボリューム ${formatWorkoutNumber(workout.volume)} kg',
-                style: textTheme.titleSmall?.copyWith(
-                  color: isPlanned
-                      ? colorScheme.onSurfaceVariant
-                      : AppColors.protein,
+              Expanded(
+                child: Text(
+                  volumeLabel,
+                  style: textTheme.titleSmall?.copyWith(
+                    color: isPlanned
+                        ? colorScheme.onSurfaceVariant
+                        : (workout.isCardio
+                              ? AppColors.calories
+                              : AppColors.protein),
+                  ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               Text(
                 isPlanned ? 'タップして実績入力' : 'タップして編集',
                 style: textTheme.labelSmall?.copyWith(
@@ -729,27 +1058,92 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
               ),
             ],
           ),
-          if (isPlanned && gap != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            workout.isCardio
+                ? 'METs ${calorieEstimate.mets.toStringAsFixed(1)}・${workout.effectiveDurationMinutes}分 / ${bodyWeight.noteLabel}'
+                : '推定消費 約 ${calorieEstimate.roundedCalories} kcal'
+                      '（METs ${calorieEstimate.mets.toStringAsFixed(1)}・'
+                      '約${calorieEstimate.durationMinutes.toStringAsFixed(1)}分 / ${bodyWeight.noteLabel}）',
+            key: Key('workout_card_calories_$globalIndex'),
+            style: textTheme.labelSmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          if (workout.isCardio && isPlanned && durationGap != null) ...[
             const SizedBox(height: 6),
             Text(
-              workout.volume > 0
-                  ? '予定との差 ${formatSignedWorkoutNumber(gap)} kg（未実施）'
+              '予定との差 ${formatSignedWorkoutInt(durationGap)}分（未実施）',
+              key: Key('workout_gap_$globalIndex'),
+              style: textTheme.bodySmall,
+            ),
+          ] else if (workout.isCardio &&
+              !isPlanned &&
+              workout.hasPlan &&
+              workout.plannedDuration != null &&
+              durationGap != null) ...[
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  '予定 ${formatCardioSpec(durationMinutes: workout.plannedDuration!, distanceKm: workout.plannedDistance)}',
+                  style: textTheme.bodySmall,
+                ),
+                Container(
+                  key: Key('workout_gap_$globalIndex'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: (durationGap >= 0 ? AppColors.expBar : AppColors.fat)
+                        .withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '差 ${formatSignedWorkoutInt(durationGap)}分',
+                    style: textTheme.labelSmall?.copyWith(
+                      color: durationGap >= 0
+                          ? AppColors.expBar
+                          : AppColors.fat,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ] else if (!workout.isCardio && isPlanned && gap != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              effectiveVol > 0
+                  ? (workout.isBodyweight && repsGap != null
+                        ? '予定との差 ${formatSignedWorkoutInt(repsGap)}回 / '
+                              '${formatSignedWorkoutNumber(gap)} kg（未実施）'
+                        : '予定との差 ${formatSignedWorkoutNumber(gap)} kg（未実施）')
                   : '未実施',
               key: Key('workout_gap_$globalIndex'),
               style: textTheme.bodySmall,
             ),
-          ] else if (!isPlanned &&
+          ] else if (!workout.isCardio &&
+              !isPlanned &&
               workout.hasPlan &&
-              workout.plannedVolume != null &&
+              plannedEffVol != null &&
               gap != null) ...[
             const SizedBox(height: 6),
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
-                  '予定 ${formatWorkoutNumber(workout.plannedVolume!)} kg',
+                  workout.isBodyweight && workout.plannedTotalReps != null
+                      ? '予定 ${workout.plannedTotalReps}回（推定 ${formatWorkoutNumber(plannedEffVol)} kg）'
+                      : '予定 ${formatWorkoutNumber(plannedEffVol)} kg',
                   style: textTheme.bodySmall,
                 ),
-                const SizedBox(width: 8),
                 Container(
                   key: Key('workout_gap_$globalIndex'),
                   padding: const EdgeInsets.symmetric(
@@ -762,7 +1156,9 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
-                    '差 ${formatSignedWorkoutNumber(gap)} kg',
+                    workout.isBodyweight && repsGap != null
+                        ? '差 ${formatSignedWorkoutInt(repsGap)}回（${formatSignedWorkoutNumber(gap)} kg）'
+                        : '差 ${formatSignedWorkoutNumber(gap)} kg',
                     style: textTheme.labelSmall?.copyWith(
                       color: gap >= 0 ? AppColors.expBar : AppColors.fat,
                       fontWeight: FontWeight.bold,
@@ -778,8 +1174,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
               children: [
                 Expanded(
                   child: Text(
-                    '前回: ${formatWorkoutNumber(previousWorkout.weight)}kg × '
-                    '${previousWorkout.reps}回 × ${previousWorkout.sets}セット',
+                    '前回: ${formatWorkoutSpec(weight: previousWorkout.weight, reps: previousWorkout.reps, sets: previousWorkout.sets, isBodyweight: previousWorkout.isBodyweight, isCardio: previousWorkout.isCardio, durationMinutes: previousWorkout.durationMinutes, distanceKm: previousWorkout.distanceKm)}'
+                    '${(!previousWorkout.isCardio && previousWorkout.isBodyweight) ? '（計${previousWorkout.totalReps}回）' : ''}',
                     style: textTheme.bodySmall,
                   ),
                 ),
@@ -816,18 +1212,30 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     );
   }
 
+  IconData _cardioIconFor(String exerciseName) {
+    if (exerciseName.contains('散歩') || exerciseName.contains('ウォーキング')) {
+      return Icons.directions_walk_rounded;
+    }
+    if (exerciseName.contains('サイクリング') ||
+        exerciseName.contains('バイク') ||
+        exerciseName.contains('自転車')) {
+      return Icons.directions_bike_rounded;
+    }
+    if (exerciseName.contains('水泳') || exerciseName.contains('スイミング')) {
+      return Icons.pool_rounded;
+    }
+    return Icons.directions_run_rounded;
+  }
+
   Widget _buildProgressBadge(Workout previous, Workout current) {
     final textTheme = Theme.of(context).textTheme;
     final colorScheme = Theme.of(context).colorScheme;
 
-    String? label;
-    if (current.weight > previous.weight) {
-      label = '🔥 重量UP';
-    } else if (current.reps > previous.reps) {
-      label = '📈 回数UP';
-    } else if (current.volume > previous.volume) {
-      label = '📈 ボリュームUP';
-    }
+    final label = describeWorkoutProgress(
+      previous,
+      current,
+      bodyWeightKg: _resolvedBodyWeight.weightKg,
+    );
 
     if (label == null) {
       return const SizedBox.shrink();

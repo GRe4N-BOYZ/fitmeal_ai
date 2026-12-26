@@ -8,6 +8,7 @@ import '../../services/health_service.dart';
 import '../../services/meal_storage.dart';
 import '../../services/stats_service.dart';
 import '../../services/weight_storage.dart';
+import '../../services/workout_calorie_estimator.dart';
 import '../../services/workout_storage.dart';
 import '../../widgets/charts.dart';
 
@@ -119,10 +120,17 @@ class _GraphScreenState extends State<GraphScreen> {
       referenceDate: _now,
       days: days,
     );
+    final resolvedBodyWeight = resolveBodyWeightForEstimation(
+      manualRecords: _manualWeights,
+      healthRecords: _latestHealthWeight != null
+          ? [_latestHealthWeight!]
+          : const [],
+    );
     final dailyWorkouts = aggregateDailyWorkoutVolume(
       workouts: _workouts,
       referenceDate: _now,
       days: days,
+      bodyWeightKg: resolvedBodyWeight.weightKg,
     );
     final weightTrend = buildWeightTrend(
       manualRecords: _manualWeights,

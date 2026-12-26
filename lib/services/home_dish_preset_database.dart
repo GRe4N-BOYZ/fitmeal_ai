@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../models/home_dish_preset.dart';
+import 'search_normalizer.dart';
 
 /// 家庭料理プリセットのデータベース（assets/home_dish_presets.json）。
 ///
@@ -27,6 +28,7 @@ class HomeDishPresetDatabase {
   }
 
   /// 家庭料理のひらがな・カタカナ・漢字の表記ゆれを吸収するための最小限の辞書。
+  /// 検索本体は共通正規化・同義語辞書（[search_normalizer.dart]）を利用する。
   static const Map<String, String> dishAliases = {
     'なべ': '鍋',
     'かれー': 'カレー',
@@ -58,34 +60,14 @@ class HomeDishPresetDatabase {
     'らーめん': 'ラーメン',
   };
 
-  /// 料理名で検索する。スペース区切りのAND検索および表記ゆれ辞書に対応。
+  /// 料理名で検索する。表記ゆれ吸収・同義語展開・完全一致/前方一致優先に対応。
   List<HomeDishPreset> search(String query) {
-    final trimmed = query.trim();
-    if (trimmed.isEmpty) {
-      return const [];
-    }
-
-    final terms = trimmed
-        .toLowerCase()
-        .split(RegExp(r'\s+'))
-        .where((t) => t.isNotEmpty)
-        .toList();
-
-    return items.where((item) {
-      final compactName = item.name.replaceAll(' ', '').toLowerCase();
-      return terms.every((term) {
-        final compactTerm = term.replaceAll(' ', '');
-        if (compactName.contains(compactTerm)) {
-          return true;
-        }
-        final expanded = dishAliases[compactTerm];
-        if (expanded != null &&
-            compactName.contains(expanded.toLowerCase())) {
-          return true;
-        }
-        return false;
-      });
-    }).toList();
+    return rankSearchItems<HomeDishPreset>(
+      items: items,
+      query: query,
+      primaryTextOf: (item) => item.name,
+      domain: SearchDomain.food,
+    );
   }
 
   /// ID からプリセットを取得する。見つからなければ null。

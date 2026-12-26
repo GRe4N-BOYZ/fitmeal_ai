@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:fitmeal_ai/core/theme.dart';
 import 'package:fitmeal_ai/models/pet.dart';
+import 'package:fitmeal_ai/models/weight_record.dart';
 import 'package:fitmeal_ai/models/workout.dart';
 import 'package:fitmeal_ai/models/workout_menu.dart';
 import 'package:fitmeal_ai/models/workout_menu_exercise.dart';
@@ -507,5 +508,282 @@ void main() {
     expect(find.text('タップして実績入力'), findsNWidgets(2));
     final pet = await PetStorage().loadPetState();
     expect(pet.exp, 0);
+  });
+
+  testWidgets('自重種目（アブローラー）は重量空欄で登録でき、合計回数・推定負荷・推定消費カロリー・達成率が正しく表示される', (
+    WidgetTester tester,
+  ) async {
+    final today = DateTime(2026, 4, 15);
+    final previousAbRoller = Workout(
+      exerciseName: 'アブローラー',
+      weight: 0,
+      reps: 10,
+      sets: 3,
+      rir: 2,
+      date: DateTime(2026, 4, 13, 18, 0),
+      isBodyweight: true,
+    );
+
+    SharedPreferences.setMockInitialValues({
+      'workouts': [jsonEncode(previousAbRoller.toMap())],
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: WorkoutScreen(initialDate: today),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 「＋種目を追加」-> 予定としてアブローラーを追加（重量空欄でも保存可能）
+    await tester.tap(find.byKey(const Key('add_workout_button')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('sheet_status_planned')));
+    await tester.pumpAndSettle();
+
+    // 表記ゆれ検索（あぶろら）でアブローラーを選択
+    await tester.enterText(
+      find.byKey(const Key('exercise_search_field')),
+      'あぶろら',
+    );
+    await tester.pumpAndSettle();
+    final candidates = find.byKey(const Key('exercise_search_candidates'));
+    await tester.tap(
+      find.descendant(of: candidates, matching: find.text('アブローラー')),
+    );
+    await tester.pumpAndSettle();
+
+    // 自重トグルが ON になっており、重量欄を空欄にしても保存できる
+    final toggle = tester.widget<SwitchListTile>(
+      find.byKey(const Key('bodyweight_toggle')),
+    );
+    expect(toggle.value, isTrue);
+
+    await tester.ensureVisible(find.byKey(const Key('weight_field')));
+    await tester.enterText(find.byKey(const Key('weight_field')), '');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('save_workout_button')));
+    await tester.pumpAndSettle();
+
+    // 自重予定カードと達成率0%（破綻しない）が表示される
+    expect(find.byKey(const Key('workout_bodyweight_badge_1')), findsOneWidget);
+    expect(find.text('自重 × 10回 × 3セット'), findsOneWidget);
+    expect(find.text('0%'), findsOneWidget);
+
+    // 予定をタップして 12回×3セット=36回 で実績記録（達成率 120%、前回30回から合計回数UP）
+    await tester.tap(find.byKey(const Key('workout_card_アブローラー_1')));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const Key('reps_field')));
+    await tester.enterText(find.byKey(const Key('reps_field')), '12');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('save_workout_button')));
+    await tester.pumpAndSettle();
+
+    // 達成率120%・合計回数UP・推定消費カロリー（65kg仮定明記）が表示される
+    expect(find.text('120%'), findsOneWidget);
+    expect(find.text('📈 合計回数UP'), findsOneWidget);
+    expect(
+      find.byKey(const Key('workout_summary_estimated_calories')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('推定消費 約'), findsWidgets);
+    expect(find.textContaining('体重65kg仮定'), findsWidgets);
+  });
+
+  testWidgets('体重記録がある場合は65kg仮定ではなく最新体重を使って推定消費カロリーを表示する', (
+    WidgetTester tester,
+  ) async {
+    final today = DateTime(2026, 4, 15);
+    final weightRecord = WeightRecord(
+      weightKg: 72.0,
+      recordedAt: DateTime(2026, 4, 15, 7, 0),
+      source: WeightSource.manual,
+    );
+    final workout = Workout(
+      exerciseName: 'アブローラー',
+      weight: 0,
+      reps: 10,
+      sets: 3,
+      rir: 2,
+      date: DateTime(2026, 4, 15, 18, 0),
+      isBodyweight: true,
+    );
+
+    SharedPreferences.setMockInitialValues({
+      'weight_records': [jsonEncode(weightRecord.toMap())],
+      'workouts': [jsonEncode(workout.toMap())],
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: WorkoutScreen(initialDate: today),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('体重72.0kg（手入力）'), findsWidgets);
+    expect(find.textContaining('体重65kg仮定'), findsNothing);
+    // 72kg * 0.5 * 30 = 1080 kg
+    expect(find.text('総ボリューム  1080 kg'), findsOneWidget);
+  });
+
+  testWidgets('有酸素運動を時間・任意距離で登録でき、一覧表示・推定消費カロリー・stamina育成連動が正しく動く', (
+    WidgetTester tester,
+  ) async {
+    final today = DateTime(2026, 4, 15);
+    SharedPreferences.setMockInitialValues({});
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: WorkoutScreen(initialDate: today),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 「＋種目を追加」-> 有酸素カテゴリから「ランニング」を選択
+    await tester.tap(find.byKey(const Key('add_workout_button')));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const Key('body_part_chip_cardio')));
+    await tester.tap(find.byKey(const Key('body_part_chip_cardio')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'ランニング'));
+    await tester.pumpAndSettle();
+
+    // 時間（初期30分）を +5分 -> 35分、距離に 5.5 km を入力
+    await tester.ensureVisible(find.byKey(const Key('duration_increment')));
+    await tester.tap(find.byKey(const Key('duration_increment')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('duration_field')))
+          .controller!
+          .text,
+      '35',
+    );
+
+    await tester.ensureVisible(find.byKey(const Key('distance_field')));
+    await tester.enterText(find.byKey(const Key('distance_field')), '5.5');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('save_workout_button')));
+    await tester.pumpAndSettle();
+
+    // 有酸素バッジ・時間/距離表記・有酸素時間サマリー・推定消費カロリーが表示される
+    expect(find.byKey(const Key('workout_cardio_badge_0')), findsOneWidget);
+    expect(find.text('ランニング'), findsOneWidget);
+    expect(find.text('35分 / 5.5km'), findsOneWidget);
+    expect(find.text('有酸素時間  35 分'), findsOneWidget);
+    expect(find.text('計 5.5 km'), findsOneWidget);
+    expect(
+      find.byKey(const Key('workout_summary_estimated_calories')),
+      findsOneWidget,
+    );
+
+    // 育成連動: stamina が伸びてスタミナ型になり、muscle は初期値のまま
+    final pet = await PetStorage().loadPetState();
+    expect(pet.exp, greaterThan(0));
+    expect(pet.stamina, greaterThan(PetState.initialParameter));
+    expect(pet.muscle, PetState.initialParameter);
+    expect(pet.growthType, GrowthType.stamina);
+    expect(pet.streakDays, 1);
+
+    // 距離未入力（空欄）でも「散歩」を追加でき、時間のみで記録される
+    await tester.tap(find.byKey(const Key('add_workout_button')));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const Key('body_part_chip_cardio')));
+    await tester.tap(find.byKey(const Key('body_part_chip_cardio')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, '散歩'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const Key('duration_field')));
+    await tester.enterText(find.byKey(const Key('duration_field')), '20');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('save_workout_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('散歩'), findsOneWidget);
+    expect(find.text('20分'), findsOneWidget);
+    expect(find.text('有酸素時間  55 分'), findsOneWidget);
+
+    // カードをタップして編集（距離追加・時間変更）しても経験値は二重加算されない
+    final petBeforeEdit = await PetStorage().loadPetState();
+    await tester.ensureVisible(find.byKey(const Key('workout_card_散歩_1')));
+    await tester.tap(find.byKey(const Key('workout_card_散歩_1')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('有酸素運動を編集'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('duration_field')));
+    await tester.enterText(find.byKey(const Key('duration_field')), '25');
+    await tester.tap(find.byKey(const Key('save_workout_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('25分'), findsOneWidget);
+    expect(find.text('有酸素時間  60 分'), findsOneWidget);
+
+    final petAfterEdit = await PetStorage().loadPetState();
+    expect(petAfterEdit.exp, petBeforeEdit.exp);
+    expect(petAfterEdit.stamina, petBeforeEdit.stamina);
+  });
+
+  testWidgets('予定の有酸素運動を実績化すると時間差・達成率・stamina育成連動が反映される', (
+    WidgetTester tester,
+  ) async {
+    final today = DateTime(2026, 4, 15);
+    final plannedWalk = Workout(
+      exerciseName: 'ウォーキング',
+      date: DateTime(2026, 4, 15, 7, 0),
+      isCardio: true,
+      durationMinutes: 30,
+      status: WorkoutStatus.planned,
+    );
+
+    SharedPreferences.setMockInitialValues({
+      'workouts': [jsonEncode(plannedWalk.toMap())],
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: WorkoutScreen(initialDate: today),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('0%'), findsOneWidget);
+    expect(find.text('差 -30 分'), findsOneWidget);
+
+    // 予定カードをタップして 36分 で実績記録（達成率 120%、差 +6分）
+    await tester.tap(find.byKey(const Key('workout_card_ウォーキング_0')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('実績を入力'), findsOneWidget);
+    expect(find.byKey(const Key('planned_target_banner')), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const Key('duration_field')));
+    await tester.enterText(find.byKey(const Key('duration_field')), '36');
+    await tester.pumpAndSettle();
+
+    expect(find.text('+6分'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('save_workout_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('120%'), findsOneWidget);
+    expect(find.text('差 +6分'), findsOneWidget);
+
+    final pet = await PetStorage().loadPetState();
+    expect(pet.stamina, greaterThan(PetState.initialParameter));
+    expect(pet.muscle, PetState.initialParameter);
   });
 }

@@ -3,12 +3,13 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:fitmeal_ai/models/workout.dart';
+import 'package:fitmeal_ai/models/workout_menu_exercise.dart';
 import 'package:fitmeal_ai/models/workout_preset.dart';
 
 void main() {
   group('種目プリセット', () {
-    test('6部位すべてに定番種目が定義されており、合計20種目前後である', () {
-      expect(workoutExercisePresets.length, inInclusiveRange(18, 25));
+    test('全カテゴリ（6部位＋有酸素）に定番種目が定義されており、重複がない', () {
+      expect(workoutExercisePresets.length, greaterThanOrEqualTo(35));
 
       for (final part in ExerciseBodyPart.values) {
         final presets = presetsForBodyPart(part);
@@ -22,9 +23,64 @@ void main() {
         'デッドリフト',
         '懸垂',
         'ショルダープレス',
+        '腕立て伏せ',
+        'シットアップ',
+        '散歩',
+        'ウォーキング',
+        'ランニング',
+        'サイクリング',
+        '水泳',
       ]));
       // 種目名が重複していないこと
       expect(names.length, workoutExercisePresets.length);
+    });
+
+    test('有酸素種目と拡充された自重種目のフラグ・METs・推定判定が正しい', () {
+      for (final cardioName in [
+        '散歩',
+        'ウォーキング',
+        'ジョギング',
+        'ランニング',
+        'サイクリング',
+        '水泳',
+        '縄跳び',
+        'エアロバイク',
+      ]) {
+        final preset = findExercisePresetByName(cardioName);
+        expect(preset, isNotNull, reason: '$cardioName が定義されていること');
+        expect(preset!.isCardio, isTrue, reason: '$cardioName が有酸素であること');
+        expect(preset.isBodyweight, isFalse);
+        expect(preset.bodyPart, ExerciseBodyPart.cardio);
+        expect(preset.mets, greaterThan(0));
+        expect(inferIsCardioExercise(cardioName), isTrue);
+        expect(inferIsBodyweightExercise(cardioName), isFalse);
+      }
+
+      for (final bodyweightName in [
+        '腕立て伏せ',
+        '膝つき腕立て伏せ',
+        '懸垂',
+        '斜め懸垂',
+        '背筋',
+        'スクワット（自重）',
+        'ヒップリフト',
+        'パイクプッシュアップ',
+        'ベンチディップス',
+        'シットアップ',
+        'バイシクルクランチ',
+        'マウンテンクライマー',
+      ]) {
+        final preset = findExercisePresetByName(bodyweightName);
+        expect(preset, isNotNull, reason: '$bodyweightName が定義されていること');
+        expect(preset!.isBodyweight, isTrue, reason: '$bodyweightName が自重であること');
+        expect(preset.isCardio, isFalse);
+        expect(preset.bodyweightFactor, greaterThan(0));
+      }
+
+      // 自由入力の有酸素も推定できる
+      expect(inferIsCardioExercise('早朝ウォーキング'), isTrue);
+      expect(inferIsCardioExercise('トレッドミル'), isTrue);
+      expect(inferIsCardioExercise('ベンチプレス'), isFalse);
     });
 
     test('searchExercisePresets で種目名・ひらがなキーワード・部位名から検索できる', () {
@@ -39,6 +95,18 @@ void main() {
       expect(
         searchExercisePresets('胸').map((p) => p.name),
         contains('ベンチプレス'),
+      );
+      expect(
+        searchExercisePresets('さんぽ').map((p) => p.name),
+        contains('散歩'),
+      );
+      expect(
+        searchExercisePresets('自転車').map((p) => p.name),
+        contains('サイクリング'),
+      );
+      expect(
+        searchExercisePresets('プール').map((p) => p.name),
+        contains('水泳'),
       );
       expect(searchExercisePresets('   '), isEmpty);
     });
@@ -459,6 +527,271 @@ void main() {
       expect(formatSignedWorkoutNumber(-360), '-360');
       expect(formatSignedWorkoutNumber(12.5), '+12.5');
       expect(formatSignedWorkoutNumber(0), '±0');
+    });
+  });
+
+  group('自重種目フラグ・推定負荷・回数×セット比較・達成率', () {
+    test('代表的な自重種目（アブローラー・腕立て伏せ・懸垂・スクワット自重）がプリセット定義されている', () {
+      for (final name in ['アブローラー', '腕立て伏せ', '懸垂', 'スクワット（自重）']) {
+        final preset = findExercisePresetByName(name);
+        expect(preset, isNotNull, reason: '$name が定義されていること');
+        expect(preset!.isBodyweight, isTrue, reason: '$name が自重種目であること');
+        expect(preset.bodyweightFactor, greaterThan(0));
+        expect(preset.mets, greaterThan(0));
+      }
+      expect(inferIsBodyweightExercise('アブローラー'), isTrue);
+      expect(inferIsBodyweightExercise('自重スクワット'), isTrue);
+      expect(inferIsBodyweightExercise('ベンチプレス'), isFalse);
+    });
+
+    test('自重種目の toMap/fromMap 後方互換と、旧0kg保存のアブローラー自動補完が動く', () {
+      final abRoller = Workout(
+        exerciseName: 'アブローラー',
+        weight: 0,
+        reps: 10,
+        sets: 3,
+        rir: 2,
+        date: DateTime(2026, 4, 15, 18, 0),
+        isBodyweight: true,
+      );
+      final encoded = abRoller.toMap();
+      expect(encoded['isBodyweight'], isTrue);
+      final restored = Workout.fromMap(
+        jsonDecode(jsonEncode(encoded)) as Map<String, dynamic>,
+      );
+      expect(restored.isBodyweight, isTrue);
+
+      // isBodyweight キーが無い旧データでも 0kg のアブローラーなら自重扱いになる
+      final legacyAbRoller = Workout.fromMap({
+        'exerciseName': 'アブローラー',
+        'weight': 0,
+        'reps': 12,
+        'sets': 3,
+        'rir': 1,
+        'date': DateTime(2026, 4, 14, 18, 0).toIso8601String(),
+      });
+      expect(legacyAbRoller.isBodyweight, isTrue);
+      expect(legacyAbRoller.totalReps, 36);
+      expect(legacyAbRoller.effectiveVolume(bodyWeightKg: 60), closeTo(1080, 1e-9));
+
+      // WorkoutMenuExercise も後方互換で往復できる
+      const menuExercise = WorkoutMenuExercise(
+        exerciseName: '腕立て伏せ',
+        weight: 0,
+        reps: 15,
+        sets: 3,
+        rir: 2,
+        isBodyweight: true,
+      );
+      final restoredMenu = WorkoutMenuExercise.fromMap(menuExercise.toMap());
+      expect(restoredMenu.isBodyweight, isTrue);
+    });
+
+    test('自重種目の推定負荷（体重×係数＋追加重量）と前回比較が 0kg でも機能する', () {
+      final prev = Workout(
+        exerciseName: 'アブローラー',
+        weight: 0,
+        reps: 10,
+        sets: 3,
+        rir: 2,
+        date: DateTime(2026, 4, 14, 18, 0),
+        isBodyweight: true,
+      ); // totalReps=30, load=65*0.5=32.5 -> 975kg
+      final moreSets = Workout(
+        exerciseName: 'アブローラー',
+        weight: 0,
+        reps: 10,
+        sets: 4,
+        rir: 1,
+        date: DateTime(2026, 4, 15, 18, 0),
+        isBodyweight: true,
+      ); // totalReps=40, load=32.5 -> 1300kg
+      final weightedPullUp = Workout(
+        exerciseName: '懸垂',
+        weight: 10,
+        reps: 8,
+        sets: 3,
+        rir: 1,
+        date: DateTime(2026, 4, 15, 18, 10),
+        isBodyweight: true,
+      ); // load=70*1.0+10=80 -> 1920kg
+
+      expect(prev.estimatedLoadKg(bodyWeightKg: 65), closeTo(32.5, 1e-9));
+      expect(prev.effectiveVolume(bodyWeightKg: 65), closeTo(975.0, 1e-9));
+      expect(moreSets.effectiveVolume(bodyWeightKg: 65), closeTo(1300.0, 1e-9));
+      expect(
+        weightedPullUp.estimatedLoadKg(bodyWeightKg: 70),
+        closeTo(80.0, 1e-9),
+      );
+      expect(
+        weightedPullUp.effectiveVolume(bodyWeightKg: 70),
+        closeTo(1920.0, 1e-9),
+      );
+
+      expect(describeWorkoutProgress(prev, moreSets), '📈 合計回数UP');
+      expect(formatWorkoutSpec(weight: 0, reps: 10, sets: 3, isBodyweight: true), '自重 × 10回 × 3セット');
+      expect(formatWorkoutSpec(weight: 10, reps: 8, sets: 3, isBodyweight: true), '自重+10kg × 8回 × 3セット');
+    });
+
+    test('自重種目のみの予定/実績でも達成率・ギャップが破綻せず算出される', () {
+      final date = DateTime(2026, 4, 15, 18, 0);
+      final planned = Workout(
+        exerciseName: 'アブローラー',
+        weight: 0,
+        reps: 10,
+        sets: 3,
+        rir: 2,
+        date: date,
+        isBodyweight: true,
+        status: WorkoutStatus.planned,
+      ); // 予定: 30回, 推定負荷 65*0.5*30 = 975kg
+
+      final beforeDone = calculateDailyWorkoutProgress([planned], bodyWeightKg: 65);
+      expect(beforeDone.hasPlan, isTrue);
+      expect(beforeDone.isBodyweightOnly, isTrue);
+      expect(beforeDone.plannedTotalReps, 30);
+      expect(beforeDone.actualTotalReps, 0);
+      expect(beforeDone.achievementPercent, 0);
+      expect(beforeDone.volumeGap, closeTo(-975.0, 1e-9));
+
+      // 8回×3セット=24回で完了 -> 達成率 24/30 = 80%、回数差 -6回
+      final done = planned.completeAsActual(
+        weight: 0,
+        reps: 8,
+        sets: 3,
+        rir: 1,
+      );
+      expect(done.isBodyweight, isTrue);
+      expect(done.repsGap, -6);
+
+      final afterDone = calculateDailyWorkoutProgress([done], bodyWeightKg: 65);
+      expect(afterDone.actualTotalReps, 24);
+      expect(afterDone.repsGap, -6);
+      expect(afterDone.achievementRate, closeTo(0.8, 1e-9));
+      expect(afterDone.achievementPercent, 80);
+      expect(afterDone.volumeGap, closeTo(-195.0, 1e-9));
+    });
+  });
+
+  group('有酸素運動モデル・予定/実績・集計・比較', () {
+    test('有酸素運動（時間のみ・距離あり）が toMap / fromMap で往復でき、ボリューム集計へ混ざらない', () {
+      final run = Workout(
+        exerciseName: 'ランニング',
+        date: DateTime(2026, 4, 15, 7, 30),
+        isCardio: true,
+        durationMinutes: 30,
+        distanceKm: 5.2,
+      );
+      final walk = Workout(
+        exerciseName: '散歩',
+        date: DateTime(2026, 4, 15, 19, 0),
+        isCardio: true,
+        durationMinutes: 20,
+      );
+
+      final restoredRun = Workout.fromMap(
+        jsonDecode(jsonEncode(run.toMap())) as Map<String, dynamic>,
+      );
+      expect(restoredRun.isCardio, isTrue);
+      expect(restoredRun.isBodyweight, isFalse);
+      expect(restoredRun.durationMinutes, 30);
+      expect(restoredRun.distanceKm, 5.2);
+      expect(restoredRun.volume, 0.0);
+      expect(restoredRun.effectiveVolume(), 0.0);
+
+      final restoredWalk = Workout.fromMap(
+        jsonDecode(jsonEncode(walk.toMap())) as Map<String, dynamic>,
+      );
+      expect(restoredWalk.isCardio, isTrue);
+      expect(restoredWalk.durationMinutes, 20);
+      expect(restoredWalk.distanceKm, isNull);
+
+      expect(
+        formatWorkoutSpec(
+          weight: 0,
+          reps: 0,
+          sets: 0,
+          isCardio: true,
+          durationMinutes: 30,
+          distanceKm: 5.2,
+        ),
+        '30分 / 5.2km',
+      );
+      expect(formatCardioSpec(durationMinutes: 20), '20分');
+
+      // WorkoutMenuExercise の有酸素も往復できる
+      const cardioMenu = WorkoutMenuExercise(
+        exerciseName: 'サイクリング',
+        isCardio: true,
+        durationMinutes: 45,
+        distanceKm: 12.0,
+      );
+      final restoredMenu = WorkoutMenuExercise.fromMap(cardioMenu.toMap());
+      expect(restoredMenu.isCardio, isTrue);
+      expect(restoredMenu.durationMinutes, 45);
+      expect(restoredMenu.distanceKm, 12.0);
+    });
+
+    test('有酸素運動の予定・実績化・ギャップ・前回比較・日次達成率が正しく動く', () {
+      final date = DateTime(2026, 4, 15, 7, 0);
+      final plannedRun = Workout(
+        exerciseName: 'ランニング',
+        date: date,
+        isCardio: true,
+        durationMinutes: 30,
+        distanceKm: 5.0,
+        status: WorkoutStatus.planned,
+      );
+
+      final beforeDone = calculateDailyWorkoutProgress([plannedRun]);
+      expect(beforeDone.isCardioOnly, isTrue);
+      expect(beforeDone.hasCardio, isTrue);
+      expect(beforeDone.plannedCardioMinutes, 30);
+      expect(beforeDone.actualCardioMinutes, 0);
+      expect(beforeDone.cardioDurationGap, -30);
+      expect(beforeDone.achievementPercent, 0);
+
+      final doneRun = plannedRun.completeAsActual(
+        durationMinutes: 36,
+        distanceKm: 6.0,
+      );
+      expect(doneRun.isCardio, isTrue);
+      expect(doneRun.isDone, isTrue);
+      expect(doneRun.hasPlan, isTrue);
+      expect(doneRun.plannedDurationMinutes, 30);
+      expect(doneRun.plannedDistanceKm, 5.0);
+      expect(doneRun.durationGap, 6);
+
+      final afterDone = calculateDailyWorkoutProgress([doneRun]);
+      expect(afterDone.actualCardioMinutes, 36);
+      expect(afterDone.actualCardioDistanceKm, closeTo(6.0, 1e-9));
+      expect(afterDone.cardioDurationGap, 6);
+      expect(afterDone.achievementRate, closeTo(1.2, 1e-9));
+      expect(afterDone.achievementPercent, 120);
+
+      // 前回比較（距離UP / 時間UP）
+      final prevRun = Workout(
+        exerciseName: 'ランニング',
+        date: DateTime(2026, 4, 13, 7, 0),
+        isCardio: true,
+        durationMinutes: 30,
+        distanceKm: 5.0,
+      );
+      expect(describeWorkoutProgress(prevRun, doneRun), '🏃 距離UP');
+
+      final longerWalk = Workout(
+        exerciseName: '散歩',
+        date: date,
+        isCardio: true,
+        durationMinutes: 35,
+      );
+      final shorterWalk = Workout(
+        exerciseName: '散歩',
+        date: DateTime(2026, 4, 13, 7, 0),
+        isCardio: true,
+        durationMinutes: 20,
+      );
+      expect(describeWorkoutProgress(shorterWalk, longerWalk), '⏱️ 時間UP');
     });
   });
 }

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../models/food.dart';
+import 'search_normalizer.dart';
 
 /// 食品成分表データベース。
 /// 出典: 日本食品標準成分表（八訂）増補2023年（文部科学省）から引用
@@ -25,7 +26,7 @@ class FoodDatabase {
     return FoodDatabase(list);
   }
 
-  /// 一般名→成分表の表記ゆれ吸収（最小限の同義語辞書）
+  /// 一般名→成分表の表記ゆれ吸収（後方互換参照用。検索本体は [search_normalizer.dart] を使用）
   static const aliases = {
     '鶏むね肉': 'にわとり むね',
     '鶏もも肉': 'にわとり もも',
@@ -33,20 +34,20 @@ class FoodDatabase {
     '白米': 'めし',
   };
 
-  /// 名前検索。［主品目］を優先して返す。
+  /// 名前検索。表記ゆれ（かな/カナ・長音・小書き・同義語）に対応し、
+  /// 完全一致・前方一致および［主品目］を上位に返す。
   List<Food> search(String query) {
-    final q = aliases[query] ?? query;
-    final terms = q.split(RegExp(r'\s+')).where((t) => t.isNotEmpty);
-    final hits = foods.where((f) {
-      final n = f.name.replaceAll(' ', '');
-      return terms.every((t) => n.contains(t.replaceAll(' ', '')));
-    }).toList();
-    hits.sort((a, b) {
-      final am = a.name.contains('主品目') ? 0 : 1;
-      final bm = b.name.contains('主品目') ? 0 : 1;
-      return am.compareTo(bm);
-    });
-    return hits;
+    return rankSearchItems<Food>(
+      items: foods,
+      query: query,
+      primaryTextOf: (food) => food.name,
+      domain: SearchDomain.food,
+      tieBreaker: (a, b) {
+        final am = a.name.contains('主品目') ? 0 : 1;
+        final bm = b.name.contains('主品目') ? 0 : 1;
+        return am.compareTo(bm);
+      },
+    );
   }
 
   Food? byId(String id) {
