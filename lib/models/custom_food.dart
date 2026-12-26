@@ -1,3 +1,4 @@
+import '../services/search_normalizer.dart';
 import 'food.dart';
 import 'unit_preset.dart';
 
@@ -374,35 +375,55 @@ const List<CustomFood> defaultProductPresets = [
   ),
 ];
 
-/// カスタム食品リストを食品名・バーコードで検索する純粋関数。
+/// カスタム食品リストを食品名（表記ゆれ・同義語対応）・バーコードで検索する純粋関数。
+///
+/// バーコード完全一致を最優先し、それ以外は完全一致 > 前方一致 > 部分一致の順で返す。
 List<CustomFood> searchCustomFoods(List<CustomFood> foods, String query) {
   final trimmed = query.trim();
   if (trimmed.isEmpty) {
     return const [];
   }
 
-  final normalizedQuery = trimmed.toLowerCase();
   final normalizedCode = normalizeBarcode(trimmed);
-  final terms = normalizedQuery
-      .split(RegExp(r'\s+'))
-      .where((t) => t.isNotEmpty)
-      .toList();
+  final scored = <({CustomFood food, int score, int index, int nameLength})>[];
 
-  return foods.where((food) {
-    final compactName = food.name.replaceAll(' ', '').toLowerCase();
-    final matchesName = terms.every(
-      (t) => compactName.contains(t.replaceAll(' ', '')),
-    );
-    if (matchesName) {
-      return true;
-    }
-    if (food.barcode != null &&
+  for (var i = 0; i < foods.length; i++) {
+    final food = foods[i];
+    final isBarcodeHit =
+        food.barcode != null &&
         normalizedCode.isNotEmpty &&
-        food.barcode == normalizedCode) {
-      return true;
+        normalizeBarcode(food.barcode!) == normalizedCode;
+
+    final nameScore = scoreSearchMatch(
+      query: trimmed,
+      primaryText: food.name,
+      domain: SearchDomain.food,
+    );
+
+    final totalScore = isBarcodeHit ? 2000 : nameScore;
+    if (totalScore != null) {
+      scored.add((
+        food: food,
+        score: totalScore,
+        index: i,
+        nameLength: normalizeSearchCompact(food.name).length,
+      ));
     }
-    return false;
-  }).toList();
+  }
+
+  scored.sort((a, b) {
+    final scoreCompare = b.score.compareTo(a.score);
+    if (scoreCompare != 0) {
+      return scoreCompare;
+    }
+    final lengthCompare = a.nameLength.compareTo(b.nameLength);
+    if (lengthCompare != 0) {
+      return lengthCompare;
+    }
+    return a.index.compareTo(b.index);
+  });
+
+  return scored.map((entry) => entry.food).toList();
 }
 
 /// バーコードに一致するカスタム食品を返す純粋関数。見つからなければ null。

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../models/chain_preset.dart';
+import 'search_normalizer.dart';
 
 /// 外食チェーン既製品プリセットのデータベース（assets/chain_presets.json）。
 ///
@@ -49,35 +50,16 @@ class ChainPresetDatabase {
     'saizeriya': 'サイゼリヤ',
   };
 
-  /// 品目名・チェーン名（略称含む）で検索する。スペース区切りのAND検索に対応。
+  /// 品目名・チェーン名（略称・表記ゆれ含む）で検索する。
+  /// スペース区切りのAND検索と完全一致/前方一致優先に対応。
   List<ChainPreset> search(String query) {
-    final trimmed = query.trim();
-    if (trimmed.isEmpty) {
-      return const [];
-    }
-
-    final terms = trimmed
-        .toLowerCase()
-        .split(RegExp(r'\s+'))
-        .where((t) => t.isNotEmpty)
-        .toList();
-
-    return items.where((item) {
-      final compactName = item.name.replaceAll(' ', '').toLowerCase();
-      return terms.every((term) {
-        final compactTerm = term.replaceAll(' ', '');
-        if (compactName.contains(compactTerm)) {
-          return true;
-        }
-        // 略称（例: マック、KFC、サイゼリア）が正式チェーン名に展開できれば照合する
-        final expanded = chainAliases[compactTerm];
-        if (expanded != null &&
-            compactName.contains(expanded.toLowerCase())) {
-          return true;
-        }
-        return false;
-      });
-    }).toList();
+    return rankSearchItems<ChainPreset>(
+      items: items,
+      query: query,
+      primaryTextOf: (item) => item.name,
+      extraTextsOf: (item) => [item.chainName],
+      domain: SearchDomain.food,
+    );
   }
 
   /// ID からプリセットを取得する。見つからなければ null。

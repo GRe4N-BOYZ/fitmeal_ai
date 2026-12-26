@@ -9,6 +9,7 @@ import 'package:fitmeal_ai/core/theme.dart';
 import 'package:fitmeal_ai/models/meal.dart';
 import 'package:fitmeal_ai/models/pet.dart';
 import 'package:fitmeal_ai/models/weight_record.dart';
+import 'package:fitmeal_ai/models/workout.dart';
 import 'package:fitmeal_ai/screens/home/home_screen.dart';
 import 'package:fitmeal_ai/services/health_service.dart';
 import 'package:fitmeal_ai/services/weight_storage.dart';
@@ -386,6 +387,186 @@ void main() {
       expect(mockDataSource.authRequests, 1);
       expect(find.text('5,200 歩'), findsOneWidget);
       expect(find.text('同期更新'), findsOneWidget);
+    });
+
+    testWidgets('ヘルスコネクト未連携でも筋トレ実績があれば推定消費カロリーが収支・消費カードに連携される', (
+      WidgetTester tester,
+    ) async {
+      final todayMeal = Meal(
+        mealType: MealType.lunch,
+        foodName: '鶏むね肉定食',
+        quantity: 200,
+        date: DateTime(2026, 4, 15, 12, 30),
+        caloriesPer100g: 250,
+        proteinPer100g: 20,
+        fatPer100g: 8,
+        carbsPer100g: 25,
+      ); // 500 kcal
+      final todayWorkout = Workout(
+        exerciseName: 'ベンチプレス',
+        weight: 60,
+        reps: 10,
+        sets: 3,
+        rir: 2,
+        date: DateTime(2026, 4, 15, 18, 0),
+      ); // 65kg仮定 -> 約31 kcal
+
+      SharedPreferences.setMockInitialValues({
+        'meals': [jsonEncode(todayMeal.toMap())],
+        'workouts': [jsonEncode(todayWorkout.toMap())],
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: HomeScreen(
+            initialDate: now,
+            healthService: HealthService(
+              dataSource: _MockHealthDataSource(available: false),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      // カロリー収支カードが「推定」表示付きで出現する（500 - 31 = +469 kcal）
+      expect(
+        find.byKey(const Key('home_calorie_balance_card')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('calorie_balance_estimated_badge')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('calorie_balance_estimate_note')),
+        findsOneWidget,
+      );
+      expect(find.text('+469 kcal'), findsOneWidget);
+      expect(find.textContaining('体重65kg仮定'), findsWidgets);
+      expect(find.text('約 31 kcal'), findsWidgets);
+    });
+
+    testWidgets('ヘルスコネクト連携済み＋筋トレ実績ありのときは二重計上せず筋トレ推定を内訳表示する', (
+      WidgetTester tester,
+    ) async {
+      final todayMeal = Meal(
+        mealType: MealType.lunch,
+        foodName: '鶏むね肉定食',
+        quantity: 300,
+        date: DateTime(2026, 4, 15, 12, 30),
+        caloriesPer100g: 250,
+        proteinPer100g: 20,
+        fatPer100g: 8,
+        carbsPer100g: 25,
+      ); // 750 kcal
+      final todayWorkout = Workout(
+        exerciseName: 'アブローラー',
+        weight: 0,
+        reps: 10,
+        sets: 3,
+        rir: 2,
+        date: DateTime(2026, 4, 15, 18, 0),
+        isBodyweight: true,
+      );
+
+      SharedPreferences.setMockInitialValues({
+        'meals': [jsonEncode(todayMeal.toMap())],
+        'workouts': [jsonEncode(todayWorkout.toMap())],
+      });
+
+      final mockDataSource = _MockHealthDataSource(
+        available: true,
+        permitted: true,
+        samples: [
+          HealthSample(
+            type: HealthDataType.WEIGHT,
+            value: 70.0,
+            dateFrom: DateTime(2026, 4, 15, 7, 0),
+            dateTo: DateTime(2026, 4, 15, 7, 0),
+          ),
+          HealthSample(
+            type: HealthDataType.TOTAL_CALORIES_BURNED,
+            value: 2000,
+            dateFrom: DateTime(2026, 4, 15, 0, 0),
+            dateTo: DateTime(2026, 4, 15, 19, 0),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: HomeScreen(
+            initialDate: now,
+            healthService: HealthService(dataSource: mockDataSource),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      // 主値は Health Connect の 2,000 kcal（750 - 2000 = -1,250 kcal）
+      expect(find.text('-1,250 kcal'), findsOneWidget);
+      // 筋トレ推定が内訳として表示され、体重70.0kg（自動）が反映されている
+      expect(
+        find.byKey(const Key('calorie_balance_workout_breakdown')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('うち筋トレ推定 約 21 kcal'), findsWidgets);
+      expect(find.textContaining('体重70.0kg（自動）'), findsWidgets);
+    });
+
+    testWidgets('有酸素運動の推定消費カロリーもホーム画面の収支・消費カードへ連携される', (
+      WidgetTester tester,
+    ) async {
+      final todayMeal = Meal(
+        mealType: MealType.lunch,
+        foodName: '鶏むね肉定食',
+        quantity: 200,
+        date: DateTime(2026, 4, 15, 12, 30),
+        caloriesPer100g: 250,
+        proteinPer100g: 20,
+        fatPer100g: 8,
+        carbsPer100g: 25,
+      ); // 500 kcal
+      // ランニング 30分 (METs 8.3, 65kg仮定) -> 約 283 kcal
+      final todayRun = Workout(
+        exerciseName: 'ランニング',
+        date: DateTime(2026, 4, 15, 7, 30),
+        isCardio: true,
+        durationMinutes: 30,
+        distanceKm: 5.0,
+      );
+
+      SharedPreferences.setMockInitialValues({
+        'meals': [jsonEncode(todayMeal.toMap())],
+        'workouts': [jsonEncode(todayRun.toMap())],
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: HomeScreen(
+            initialDate: now,
+            healthService: HealthService(
+              dataSource: _MockHealthDataSource(available: false),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      // 収支: 500 - 283 = +217 kcal、ラベルは「有酸素から推定」
+      expect(
+        find.byKey(const Key('home_calorie_balance_card')),
+        findsOneWidget,
+      );
+      expect(find.text('+217 kcal'), findsOneWidget);
+      expect(find.text('約 283 kcal'), findsWidgets);
+      expect(find.textContaining('有酸素から推定'), findsWidgets);
     });
   });
 }

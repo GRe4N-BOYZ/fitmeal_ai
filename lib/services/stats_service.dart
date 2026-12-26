@@ -1,6 +1,7 @@
 import '../models/meal.dart';
 import '../models/weight_record.dart';
 import '../models/workout.dart';
+import '../models/workout_preset.dart';
 
 /// 1日分の栄養素集計結果。
 class DailyNutritionStat {
@@ -237,11 +238,13 @@ List<DailyNutritionStat> aggregateDailyNutrition({
 /// 直近 [days] 日分の日別筋トレ総ボリュームを算出する純粋関数。
 ///
 /// 予定（planned）の種目は含めず、実績（done）の記録のみを集計する。
+/// 自重種目は [bodyWeightKg] × 負荷係数の推定負荷ボリュームとして合算する。
 /// 記録がない日は 0 として埋め、期間外（過去・未来）の記録は除外する。
 List<DailyWorkoutStat> aggregateDailyWorkoutVolume({
   required List<Workout> workouts,
   required DateTime referenceDate,
   required int days,
+  double bodyWeightKg = defaultAssumedBodyWeightKg,
 }) {
   final dates = buildDateRange(referenceDate, days);
   if (dates.isEmpty) {
@@ -262,7 +265,7 @@ List<DailyWorkoutStat> aggregateDailyWorkoutVolume({
       continue;
     }
     final acc = totalsByDate.putIfAbsent(day, _MutableWorkout.new);
-    acc.totalVolume += workout.volume;
+    acc.totalVolume += workout.effectiveVolume(bodyWeightKg: bodyWeightKg);
     acc.count += 1;
   }
 

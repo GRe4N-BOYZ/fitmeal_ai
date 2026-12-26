@@ -295,4 +295,53 @@ void main() {
       'デッドリフト',
     );
   });
+
+  testWidgets('有酸素プリセットを選ぶと時間・任意距離の入力欄に切り替わり保存できる', (
+    WidgetTester tester,
+  ) async {
+    Workout? saved;
+    await openAddWorkoutScreen(
+      tester,
+      onResult: (result) => saved = result,
+    );
+
+    // カテゴリ「有酸素」から「サイクリング」を選択
+    await tester.ensureVisible(find.byKey(const Key('body_part_chip_cardio')));
+    await tester.tap(find.byKey(const Key('body_part_chip_cardio')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'サイクリング'));
+    await tester.pumpAndSettle();
+
+    // 時間入力欄が表示され、初期値 30 分・距離空欄になっている
+    expect(find.byKey(const Key('duration_field')), findsOneWidget);
+    expect(find.byKey(const Key('distance_field')), findsOneWidget);
+    expect(find.byKey(const Key('weight_field')), findsNothing);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('duration_field')))
+          .controller!
+          .text,
+      '30',
+    );
+
+    await tester.ensureVisible(find.byKey(const Key('duration_field')));
+    await tester.enterText(find.byKey(const Key('duration_field')), '45');
+    await tester.enterText(find.byKey(const Key('distance_field')), '12.5');
+    await tester.pumpAndSettle();
+
+    expect(find.text('45分 / 12.5km'), findsOneWidget);
+    expect(find.byKey(const Key('calories_preview_text')), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const Key('save_workout_button')));
+    await tester.tap(find.byKey(const Key('save_workout_button')));
+    await tester.pumpAndSettle();
+
+    expect(saved, isNotNull);
+    expect(saved!.exerciseName, 'サイクリング');
+    expect(saved!.isCardio, isTrue);
+    expect(saved!.isBodyweight, isFalse);
+    expect(saved!.durationMinutes, 45);
+    expect(saved!.distanceKm, 12.5);
+  });
 }

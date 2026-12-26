@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../models/workout.dart';
 import '../../models/workout_menu.dart';
 import '../../models/workout_menu_exercise.dart';
+import '../../models/workout_preset.dart';
 
 class CreateWorkoutMenuScreen extends StatefulWidget {
   const CreateWorkoutMenuScreen({super.key});
@@ -23,6 +25,8 @@ class _CreateWorkoutMenuScreenState extends State<CreateWorkoutMenuScreen> {
   final TextEditingController repsController = TextEditingController();
   final TextEditingController setsController = TextEditingController();
   final TextEditingController rirController = TextEditingController();
+  final TextEditingController durationController = TextEditingController();
+  final TextEditingController distanceController = TextEditingController();
 
   final List<WorkoutMenuExercise> exercises = [];
 
@@ -34,6 +38,8 @@ class _CreateWorkoutMenuScreenState extends State<CreateWorkoutMenuScreen> {
     repsController.dispose();
     setsController.dispose();
     rirController.dispose();
+    durationController.dispose();
+    distanceController.dispose();
 
     super.dispose();
   }
@@ -44,6 +50,8 @@ class _CreateWorkoutMenuScreenState extends State<CreateWorkoutMenuScreen> {
     repsController.clear();
     setsController.clear();
     rirController.clear();
+    durationController.text = defaultCardioDurationMinutes.toString();
+    distanceController.clear();
 
     final WorkoutMenuExercise? exercise = await showDialog<WorkoutMenuExercise>(
       context: context,
@@ -54,6 +62,10 @@ class _CreateWorkoutMenuScreenState extends State<CreateWorkoutMenuScreen> {
         String? repsError;
         String? setsError;
         String? rirError;
+        String? durationError;
+        String? distanceError;
+        bool isBodyweight = false;
+        bool isCardio = false;
 
         return StatefulBuilder(
           builder: (context, setDialogState) {
@@ -67,71 +79,143 @@ class _CreateWorkoutMenuScreenState extends State<CreateWorkoutMenuScreen> {
                   children: [
                     TextField(
                       controller: exerciseNameController,
-
+                      onChanged: (value) {
+                        final inferredCardio = inferIsCardioExercise(value);
+                        final inferredBodyweight = inferredCardio
+                            ? false
+                            : inferIsBodyweightExercise(value);
+                        if (inferredCardio != isCardio ||
+                            inferredBodyweight != isBodyweight) {
+                          setDialogState(() {
+                            isCardio = inferredCardio;
+                            isBodyweight = inferredBodyweight;
+                          });
+                        }
+                      },
                       decoration: InputDecoration(
                         labelText: "種目名",
-                        hintText: "例：ベンチプレス",
+                        hintText: "例：ベンチプレス / ランニング",
                         errorText: nameError,
                       ),
                     ),
 
-                    const SizedBox(height: 12),
-
-                    TextField(
-                      controller: weightController,
-
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-
-                      decoration: InputDecoration(
-                        labelText: "重量",
-                        suffixText: "kg",
-                        errorText: weightError,
-                      ),
+                    CheckboxListTile(
+                      value: isCardio,
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: const Text("有酸素運動（時間・距離で記録）"),
+                      onChanged: (value) {
+                        setDialogState(() {
+                          isCardio = value ?? false;
+                          if (isCardio) {
+                            isBodyweight = false;
+                          }
+                          weightError = null;
+                          durationError = null;
+                          distanceError = null;
+                        });
+                      },
                     ),
 
-                    const SizedBox(height: 12),
-
-                    TextField(
-                      controller: repsController,
-
-                      keyboardType: TextInputType.number,
-
-                      decoration: InputDecoration(
-                        labelText: "回数",
-                        suffixText: "回",
-                        errorText: repsError,
+                    if (isCardio) ...[
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: durationController,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(
+                          labelText: "時間",
+                          suffixText: "分",
+                          errorText: durationError,
+                        ),
                       ),
-                    ),
-
-                    const SizedBox(height: 12),
-
-                    TextField(
-                      controller: setsController,
-
-                      keyboardType: TextInputType.number,
-
-                      decoration: InputDecoration(
-                        labelText: "セット数",
-                        suffixText: "セット",
-                        errorText: setsError,
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: distanceController,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: "距離（任意）",
+                          hintText: "空欄でもOK",
+                          suffixText: "km",
+                          errorText: distanceError,
+                        ),
                       ),
-                    ),
-
-                    const SizedBox(height: 12),
-
-                    TextField(
-                      controller: rirController,
-
-                      keyboardType: TextInputType.number,
-
-                      decoration: InputDecoration(
-                        labelText: "RIR",
-                        hintText: "例：2",
-                        errorText: rirError,
+                    ] else ...[
+                      CheckboxListTile(
+                        value: isBodyweight,
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        title: const Text("自重種目（重量入力を任意にする）"),
+                        onChanged: (value) {
+                          setDialogState(() {
+                            isBodyweight = value ?? false;
+                            weightError = null;
+                          });
+                        },
                       ),
-                    ),
+
+                      const SizedBox(height: 8),
+
+                      TextField(
+                        controller: weightController,
+
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+
+                        decoration: InputDecoration(
+                          labelText: isBodyweight ? "追加重量（任意）" : "重量",
+                          hintText: isBodyweight ? "空欄または0で自重のみ" : null,
+                          suffixText: "kg",
+                          errorText: weightError,
+                        ),
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      TextField(
+                        controller: repsController,
+
+                        keyboardType: TextInputType.number,
+
+                        decoration: InputDecoration(
+                          labelText: "回数",
+                          suffixText: "回",
+                          errorText: repsError,
+                        ),
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      TextField(
+                        controller: setsController,
+
+                        keyboardType: TextInputType.number,
+
+                        decoration: InputDecoration(
+                          labelText: "セット数",
+                          suffixText: "セット",
+                          errorText: setsError,
+                        ),
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      TextField(
+                        controller: rirController,
+
+                        keyboardType: TextInputType.number,
+
+                        decoration: InputDecoration(
+                          labelText: "RIR",
+                          hintText: "例：2",
+                          errorText: rirError,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -149,7 +233,51 @@ class _CreateWorkoutMenuScreenState extends State<CreateWorkoutMenuScreen> {
                   onPressed: () {
                     final name = exerciseNameController.text.trim();
 
-                    final weight = double.tryParse(weightController.text);
+                    if (isCardio) {
+                      final duration = int.tryParse(
+                        durationController.text.trim(),
+                      );
+                      final rawDistance = distanceController.text.trim();
+                      final distance = rawDistance.isEmpty
+                          ? null
+                          : double.tryParse(rawDistance);
+                      final isInvalidDistance =
+                          rawDistance.isNotEmpty &&
+                          (distance == null || distance < 0);
+
+                      setDialogState(() {
+                        nameError = name.isEmpty ? "種目名を入力してください" : null;
+                        durationError = duration == null || duration <= 0
+                            ? "1分以上を入力してください"
+                            : null;
+                        distanceError = isInvalidDistance
+                            ? "0以上の距離を入力してください"
+                            : null;
+                      });
+
+                      if (name.isEmpty ||
+                          duration == null ||
+                          duration <= 0 ||
+                          isInvalidDistance) {
+                        return;
+                      }
+
+                      final exercise = WorkoutMenuExercise(
+                        exerciseName: name,
+                        isCardio: true,
+                        durationMinutes: duration,
+                        distanceKm: (distance != null && distance > 0)
+                            ? distance
+                            : null,
+                      );
+                      Navigator.pop(dialogContext, exercise);
+                      return;
+                    }
+
+                    final rawWeight = weightController.text.trim();
+                    final weight = (isBodyweight && rawWeight.isEmpty)
+                        ? 0.0
+                        : double.tryParse(rawWeight);
 
                     final reps = int.tryParse(repsController.text);
 
@@ -157,11 +285,17 @@ class _CreateWorkoutMenuScreenState extends State<CreateWorkoutMenuScreen> {
 
                     final rir = int.tryParse(rirController.text);
 
+                    final isInvalidWeight = isBodyweight
+                        ? (weight == null || weight < 0)
+                        : (weight == null || weight <= 0);
+
                     setDialogState(() {
                       nameError = name.isEmpty ? "種目名を入力してください" : null;
 
-                      weightError = weight == null || weight <= 0
-                          ? "正しい重量を入力してください"
+                      weightError = isInvalidWeight
+                          ? (isBodyweight
+                                ? "0以上の追加重量を入力してください"
+                                : "正しい重量を入力してください")
                           : null;
 
                       repsError = reps == null || reps <= 0
@@ -178,8 +312,7 @@ class _CreateWorkoutMenuScreenState extends State<CreateWorkoutMenuScreen> {
                     });
 
                     if (name.isEmpty ||
-                        weight == null ||
-                        weight <= 0 ||
+                        isInvalidWeight ||
                         reps == null ||
                         reps <= 0 ||
                         sets == null ||
@@ -195,6 +328,7 @@ class _CreateWorkoutMenuScreenState extends State<CreateWorkoutMenuScreen> {
                       reps: reps,
                       sets: sets,
                       rir: rir,
+                      isBodyweight: isBodyweight,
                     );
 
                     Navigator.pop(dialogContext, exercise);
@@ -337,17 +471,27 @@ class _CreateWorkoutMenuScreenState extends State<CreateWorkoutMenuScreen> {
                           child: Card(
                             child: ListTile(
                               leading: Icon(
-                                Icons.fitness_center,
+                                exercise.isCardio
+                                    ? Icons.directions_run_rounded
+                                    : Icons.fitness_center,
                                 color: colorScheme.primary,
                               ),
 
                               title: Text(exercise.exerciseName),
 
                               subtitle: Text(
-                                "${exercise.weight} kg × "
-                                "${exercise.reps}回 × "
-                                "${exercise.sets}セット / "
-                                "RIR ${exercise.rir}",
+                                exercise.isCardio
+                                    ? formatWorkoutSpec(
+                                        weight: exercise.weight,
+                                        reps: exercise.reps,
+                                        sets: exercise.sets,
+                                        isCardio: true,
+                                        durationMinutes:
+                                            exercise.durationMinutes,
+                                        distanceKm: exercise.distanceKm,
+                                      )
+                                    : "${formatWorkoutSpec(weight: exercise.weight, reps: exercise.reps, sets: exercise.sets, isBodyweight: exercise.isBodyweight)} / "
+                                          "RIR ${exercise.rir}",
                               ),
 
                               trailing: const Icon(Icons.drag_handle),

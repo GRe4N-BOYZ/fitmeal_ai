@@ -109,11 +109,12 @@ class _WorkoutMenuScreenState extends State<WorkoutMenuScreen> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
-                  "・${exercise.exerciseName}\n"
-                  "  ${formatWorkoutNumber(exercise.weight)} kg × "
-                  "${exercise.reps}回 × "
-                  "${exercise.sets}セット / "
-                  "RIR ${exercise.rir}",
+                  exercise.isCardio
+                      ? "・${exercise.exerciseName}\n"
+                            "  ${formatWorkoutSpec(weight: exercise.weight, reps: exercise.reps, sets: exercise.sets, isCardio: true, durationMinutes: exercise.durationMinutes, distanceKm: exercise.distanceKm)}"
+                      : "・${exercise.exerciseName}\n"
+                            "  ${formatWorkoutSpec(weight: exercise.weight, reps: exercise.reps, sets: exercise.sets, isBodyweight: exercise.isBodyweight)} / "
+                            "RIR ${exercise.rir}",
                 ),
               ),
             const SizedBox(height: 12),

@@ -13,6 +13,7 @@ import '../../services/pet_growth.dart';
 import '../../services/pet_speech.dart';
 import '../../services/pet_storage.dart';
 import '../../services/weight_storage.dart';
+import '../../services/workout_calorie_estimator.dart';
 import '../../services/workout_storage.dart';
 import '../../widgets/meal_card.dart';
 import '../../widgets/pet_character.dart';
@@ -51,6 +52,7 @@ class _HomeScreenState extends State<HomeScreen> {
   PetState petState = const PetState();
   NutritionSummary todaySummary = const NutritionSummary();
   List<Meal> todayMeals = const [];
+  List<Workout> todayWorkouts = const [];
   int todayPlannedWorkoutCount = 0;
   int todayDoneWorkoutCount = 0;
   Set<DateTime> recordedDates = const {};
@@ -90,11 +92,11 @@ class _HomeScreenState extends State<HomeScreen> {
       summary = summary.add(meal);
     }
 
-    final todayWorkouts = filterWorkoutsByDate(loadedWorkouts, _today);
-    final plannedWorkoutCount = todayWorkouts
+    final todayWorkoutsList = filterWorkoutsByDate(loadedWorkouts, _today);
+    final plannedWorkoutCount = todayWorkoutsList
         .where((workout) => workout.isPlanned)
         .length;
-    final doneWorkoutCount = todayWorkouts
+    final doneWorkoutCount = todayWorkoutsList
         .where((workout) => workout.isDone)
         .length;
 
@@ -120,6 +122,7 @@ class _HomeScreenState extends State<HomeScreen> {
       petState = decayed;
       todaySummary = summary;
       todayMeals = filteredTodayMeals;
+      todayWorkouts = todayWorkoutsList;
       todayPlannedWorkoutCount = plannedWorkoutCount;
       todayDoneWorkoutCount = doneWorkoutCount;
       recordedDates = allRecordedDates;
@@ -205,7 +208,18 @@ class _HomeScreenState extends State<HomeScreen> {
       healthRecords: healthSnapshot.recentWeights,
     );
 
-    final burnedCalories = healthSnapshot.todayCaloriesBurned;
+    final resolvedBodyWeight = resolveBodyWeightForEstimation(
+      manualRecords: manualWeightRecords,
+      healthRecords: healthSnapshot.recentWeights,
+    );
+    final workoutCalorieSummary = estimateDailyWorkoutCalories(
+      todayWorkouts,
+      bodyWeight: resolvedBodyWeight,
+    );
+    final burnedResolution = resolveDailyBurnedCalories(
+      healthBurnedCalories: healthSnapshot.todayCaloriesBurned,
+      workoutEstimate: workoutCalorieSummary,
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -338,12 +352,17 @@ class _HomeScreenState extends State<HomeScreen> {
               // 今日の食事（実データ反映）
               MealCard(todayMeals: todayMeals),
 
-              // 摂取カロリーと消費カロリーの収支（消費が取れる場合のみ表示）
-              if (burnedCalories != null) ...[
+              // 摂取カロリーと消費カロリーの収支（Health Connect実測 または 運動推定がある場合に表示）
+              if (burnedResolution.hasBurnedCalories) ...[
                 const SizedBox(height: 14),
                 _CalorieBalanceCard(
                   intakeCalories: todaySummary.calories,
-                  burnedCalories: burnedCalories,
+                  burnedCalories: burnedResolution.displayBurnedCalories!,
+                  isEstimatedOnly: burnedResolution.isEstimatedOnly,
+                  workoutEstimatedCalories:
+                      burnedResolution.workoutEstimatedCalories,
+                  bodyWeightNote: burnedResolution.bodyWeight.noteLabel,
+                  estimateSourceLabel: burnedResolution.estimateSourceLabel,
                 ),
               ],
 
@@ -416,19 +435,26 @@ class _HomeScreenState extends State<HomeScreen> {
 
               const SizedBox(height: 12),
 
-              // 消費カロリーカード
+              // 消費カロリーカード（Health Connect 未連携でも運動実績があれば推定値を表示）
               StatCard(
                 key: const Key('home_burned_calories_card'),
                 title: '消費カロリー',
-                value: burnedCalories != null
-                    ? '${_formatIntegerWithCommas(burnedCalories.round())} kcal'
+                value: burnedResolution.hasBurnedCalories
+                    ? (burnedResolution.isEstimatedOnly
+                          ? '約 ${_formatIntegerWithCommas(burnedResolution.displayBurnedCalories!.round())} kcal'
+                          : '${_formatIntegerWithCommas(burnedResolution.displayBurnedCalories!.round())} kcal')
                     : '未連携',
                 icon: Icons.local_fire_department_rounded,
                 accentColor: AppColors.calories,
-                subtitle: burnedCalories != null
-                    ? '今日の消費エネルギー'
+                badgeText: burnedResolution.isEstimatedOnly ? '推定' : null,
+                subtitle: burnedResolution.hasBurnedCalories
+                    ? (burnedResolution.isEstimatedOnly
+                          ? '${burnedResolution.estimateSourceLabel}から推定（${burnedResolution.bodyWeight.noteLabel}）'
+                          : (burnedResolution.hasWorkoutEstimate
+                                ? '今日の消費エネルギー（うち${burnedResolution.estimateSourceLabel}推定 約${_formatIntegerWithCommas(burnedResolution.workoutEstimatedCalories.round())} kcal）'
+                                : '今日の消費エネルギー'))
                     : 'ヘルスコネクト連携で自動表示',
-                isUnlinked: burnedCalories == null,
+                isUnlinked: !burnedResolution.hasBurnedCalories,
               ),
             ],
           ),
@@ -816,19 +842,28 @@ class _WeeklyCalendarCard extends StatelessWidget {
   }
 }
 
-/// 摂取カロリーと消費カロリーの収支を表示するカード（消費カロリー取得時のみ表示）。
+/// 摂取カロリーと消費カロリーの収支を表示するカード（消費カロリー取得または運動推定時に表示）。
 class _CalorieBalanceCard extends StatelessWidget {
   final double intakeCalories;
   final double burnedCalories;
+  final bool isEstimatedOnly;
+  final double workoutEstimatedCalories;
+  final String bodyWeightNote;
+  final String estimateSourceLabel;
 
   const _CalorieBalanceCard({
     required this.intakeCalories,
     required this.burnedCalories,
+    this.isEstimatedOnly = false,
+    this.workoutEstimatedCalories = 0.0,
+    this.bodyWeightNote = '',
+    this.estimateSourceLabel = '筋トレ',
   });
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final colorScheme = Theme.of(context).colorScheme;
     final intake = intakeCalories.round();
     final burned = burnedCalories.round();
     final balance = intake - burned;
@@ -879,7 +914,34 @@ class _CalorieBalanceCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text('カロリー収支', style: textTheme.titleMedium),
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text('カロリー収支', style: textTheme.titleMedium),
+                      ),
+                      if (isEstimatedOnly) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          key: const Key('calorie_balance_estimated_badge'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.calories.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            '推定',
+                            style: textTheme.labelSmall?.copyWith(
+                              color: AppColors.calories,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
                 Text(
                   balanceText,
@@ -898,10 +960,31 @@ class _CalorieBalanceCard extends StatelessWidget {
             const SizedBox(height: 8),
             _CalorieRatioRow(
               label: '消費',
-              kcalText: '${_formatIntegerWithCommas(burned)} kcal',
+              kcalText: isEstimatedOnly
+                  ? '約 ${_formatIntegerWithCommas(burned)} kcal'
+                  : '${_formatIntegerWithCommas(burned)} kcal',
               ratio: burnedRatio,
               color: AppColors.carbs,
             ),
+            if (isEstimatedOnly) ...[
+              const SizedBox(height: 8),
+              Text(
+                '※消費は$estimateSourceLabelからの推定値（$bodyWeightNote）です',
+                key: const Key('calorie_balance_estimate_note'),
+                style: textTheme.labelSmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ] else if (workoutEstimatedCalories > 0) ...[
+              const SizedBox(height: 8),
+              Text(
+                'うち$estimateSourceLabel推定 約 ${_formatIntegerWithCommas(workoutEstimatedCalories.round())} kcal（$bodyWeightNote）',
+                key: const Key('calorie_balance_workout_breakdown'),
+                style: textTheme.labelSmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           ],
         ),
       ),
